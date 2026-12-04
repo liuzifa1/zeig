@@ -492,6 +492,105 @@ func renderIPad(rawURL: URL, outURL: URL, headline: String) throws {
     try savePNG(outImage, to: outURL)
 }
 
+/// The iPhone Duo's inner screen, open flat in landscape (2853 × 2007, App Store Connect's
+/// size for it). The headline goes on one line, since the canvas is wide, and a faint crease
+/// down the middle marks the hinge.
+func renderDuo(rawURL: URL, outURL: URL, headline: String) throws {
+    let W: CGFloat = 2853
+    let H: CGFloat = 2007
+    let ctx = makeContext(width: Int(W), height: Int(H))
+
+    drawStudioBackground(in: ctx, width: W, height: H)
+    let oneLine = headline.replacingOccurrences(of: "\n", with: " ")
+    drawHeadline(oneLine, in: ctx, canvasWidth: W, canvasHeight: H, topY: 70, bottomY: 300, preferredSize: 104, maxLineWidth: W - 360)
+
+    let rawImage = loadCGImage(at: rawURL)
+    let screenH: CGFloat = 1560
+    let screenW = (screenH * CGFloat(rawImage.width) / CGFloat(rawImage.height)).rounded()
+    let screenX = ((W - screenW) / 2).rounded()
+    let screenTop: CGFloat = 352
+    let screenRect = rectFromTop(screenX, screenTop, screenW, screenH, canvasH: H)
+    let bezel: CGFloat = 30
+    let outerRect = screenRect.insetBy(dx: -bezel, dy: -bezel)
+    let outerRadius: CGFloat = 92
+    let outerPath = CGPath(roundedRect: outerRect, cornerWidth: outerRadius, cornerHeight: outerRadius, transform: nil)
+
+    // Hinge knuckles at the top and bottom of the fold
+    let knuckleW: CGFloat = 120
+    drawSideButton(in: ctx, rect: CGRect(x: W / 2 - knuckleW / 2, y: outerRect.maxY - 2, width: knuckleW, height: 9), radius: 4, isLeft: false)
+    drawSideButton(in: ctx, rect: CGRect(x: W / 2 - knuckleW / 2, y: outerRect.minY - 7, width: knuckleW, height: 9), radius: 4, isLeft: false)
+    // Volume buttons on the top edge, left half
+    drawSideButton(in: ctx, rect: CGRect(x: outerRect.minX + 260, y: outerRect.maxY - 2, width: 130, height: 8), radius: 3, isLeft: true)
+    drawSideButton(in: ctx, rect: CGRect(x: outerRect.minX + 420, y: outerRect.maxY - 2, width: 130, height: 8), radius: 3, isLeft: true)
+
+    ctx.saveGState()
+    ctx.setShadow(offset: CGSize(width: 12, height: -30), blur: 90, color: p3Color(0.06, 0.07, 0.12, 0.22))
+    ctx.setFillColor(hexP3(0x18191E))
+    ctx.addPath(outerPath)
+    ctx.fillPath()
+    ctx.restoreGState()
+
+    ctx.saveGState()
+    ctx.setShadow(offset: CGSize(width: 5, height: -11), blur: 26, color: p3Color(0.04, 0.05, 0.10, 0.18))
+    ctx.setFillColor(hexP3(0x18191E))
+    ctx.addPath(outerPath)
+    ctx.fillPath()
+    ctx.restoreGState()
+
+    ctx.saveGState()
+    ctx.addPath(outerPath)
+    ctx.clip()
+    let titaniumGrad = CGGradient(
+        colorsSpace: p3,
+        colors: [hexP3(0x36383F), hexP3(0x1B1C21), hexP3(0x2B2D33), hexP3(0x16171B)] as CFArray,
+        locations: [0.0, 0.35, 0.72, 1.0]
+    )!
+    ctx.drawLinearGradient(titaniumGrad, start: CGPoint(x: outerRect.minX, y: outerRect.maxY), end: CGPoint(x: outerRect.maxX, y: outerRect.minY), options: [])
+    ctx.restoreGState()
+
+    ctx.saveGState()
+    ctx.setStrokeColor(p3Color(1, 1, 1, 0.18))
+    ctx.setLineWidth(1.5)
+    ctx.addPath(outerPath)
+    ctx.strokePath()
+    ctx.restoreGState()
+
+    let bezelRect = outerRect.insetBy(dx: 7, dy: 7)
+    let bezelPath = CGPath(roundedRect: bezelRect, cornerWidth: outerRadius - 7, cornerHeight: outerRadius - 7, transform: nil)
+    ctx.saveGState()
+    ctx.setFillColor(hexP3(0x050507))
+    ctx.addPath(bezelPath)
+    ctx.fillPath()
+    ctx.restoreGState()
+
+    let screenRadius: CGFloat = 64
+    let screenPath = CGPath(roundedRect: screenRect, cornerWidth: screenRadius, cornerHeight: screenRadius, transform: nil)
+    ctx.saveGState()
+    ctx.addPath(screenPath)
+    ctx.clip()
+    ctx.draw(rawImage, in: screenRect)
+
+    // The fold: a soft shadow line with a highlight beside it
+    let creaseW: CGFloat = 36
+    let crease = CGGradient(
+        colorsSpace: p3,
+        colors: [p3Color(0, 0, 0, 0), p3Color(0, 0, 0, 0.035), p3Color(1, 1, 1, 0.05), p3Color(0, 0, 0, 0)] as CFArray,
+        locations: [0.0, 0.45, 0.58, 1.0]
+    )!
+    ctx.drawLinearGradient(crease, start: CGPoint(x: W / 2 - creaseW / 2, y: 0), end: CGPoint(x: W / 2 + creaseW / 2, y: 0), options: [])
+    ctx.restoreGState()
+
+    ctx.saveGState()
+    ctx.setStrokeColor(p3Color(1, 1, 1, 0.10))
+    ctx.setLineWidth(1.5)
+    ctx.addPath(screenPath)
+    ctx.strokePath()
+    ctx.restoreGState()
+
+    guard let outImage = ctx.makeImage() else { fatalError("Failed to create Duo output image") }
+    try savePNG(outImage, to: outURL)
+}
+
 for scene in scenes {
     let iPhoneRaw = rawDir.appendingPathComponent("\(scene.name)-iphone.png")
     let iPhoneOut = baseDir.appendingPathComponent("\(scene.name).png")
@@ -505,5 +604,12 @@ for scene in scenes {
     if FileManager.default.fileExists(atPath: iPadRaw.path) {
         try renderIPad(rawURL: iPadRaw, outURL: iPadOut, headline: scene.headline)
         print("Rendered \(iPadOut.lastPathComponent)")
+    }
+
+    let duoRaw = rawDir.appendingPathComponent("\(scene.name)-duo.png")
+    let duoOut = baseDir.appendingPathComponent("\(scene.name)Duo.png")
+    if FileManager.default.fileExists(atPath: duoRaw.path) {
+        try renderDuo(rawURL: duoRaw, outURL: duoOut, headline: scene.headline)
+        print("Rendered \(duoOut.lastPathComponent)")
     }
 }

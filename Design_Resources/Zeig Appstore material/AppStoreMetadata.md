@@ -90,3 +90,15 @@ below, scaled from the 6.5" layout.
 | `archiveiPad.png` | Opened `.7z` archive tree, encrypted badge & Extract All | Inspect and extract exactly what you need |
 | `createiPad.png` | New Archive sheet (format, compression level, password) | Create ZIP, 7z, tar and more on device |
 | `recentiPad.png` | Recent tab grouped by Today & Yesterday | Pick up recent archives where you left off |
+
+### iPhone Duo, open (`2853 × 2007` landscape, Display P3)
+
+The inner screen, open flat, showing the sidebar layout. Raw captures are `raw/<scene>-duo.png`
+from the "iPhone Duo" simulator with the hinge open.
+
+| File | Scene | Headline |
+|---|---|---|
+| `browseDuo.png` | Sidebar + Browse with expanded folder & thumbnails | Open and manage every archive format |
+| `archiveDuo.png` | Opened `.7z` archive, encrypted file & Extract All | Inspect and extract exactly what you need |
+| `createDuo.png` | New Archive sheet over the sidebar layout | Create ZIP, 7z, tar and more on device |
+| `recentDuo.png` | Recent grouped by Today & Yesterday | Pick up recent archives where you left off |
