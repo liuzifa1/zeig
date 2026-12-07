@@ -1,23 +1,30 @@
-Zeig! is an offline, on-device archive manager. No account, sign-in, purchases, ads, analytics or network access. It requests no Location, Contacts, Camera, Microphone, Photos, Local Network or tracking permissions.
+Zeig! 0.4.0 is an offline, on-device archive manager with a built-in music player. No account, sign-in, purchases, ads, analytics or network access. It requests no Location, Contacts, Camera, Microphone, Photos, Local Network or tracking permissions.
 
-HOW TO REVIEW (no credentials or sample files needed)
-1. Browse tab: tap + > New Folder or + > Import from Files… to add any files (or add them in Files under On My iPhone > Zeig).
-2. Long-press an item > Compress (or + > Select, pick items, tap Compress). Choose a format (ZIP, 7z…), level and optional password, then Create.
-3. Tap the archive to browse inside it. Tap a file to preview it in Quick Look. Long-press a file or folder to extract just that item, or tap Extract All.
+GUIDELINE 2.5.4 (BACKGROUND AUDIO) – CHANGED IN 0.4.0
+Zeig! now plays audio files: tap a song and it plays the rest of the folder's audio in order, keeps playing when the app is in the background or the screen is locked, and shows Lock Screen / Control Center controls. This is what UIBackgroundModes: audio is for.
+To check it: open the Samples folder (added on first launch), tap "Clair de Lune…", then lock the device or go to the Home Screen. The music keeps playing and the next piece starts after it. The player opens as a sheet; minimize it and bring it back with the Now Playing button in the top bar.
+
+HOW TO REVIEW (no credentials needed; sample files are included)
+1. Browse: the Samples folder has two piano pieces, a picture, a poem and Password_zeig.zip (password: zeig). Tap a file to preview it; tap the ZIP to open it with the password.
+2. Long-press one or more files > Compress (or ⋯ > Select, pick items, tap Compress). Choose a format (ZIP, 7z, RAR, tar…), level and optional password, then Create.
+3. Tap the archive to browse inside it. Tap a file to preview it. Long-press an item to extract just that item, or tap Extract All.
 4. Inside an archive, the ⋯ menu has Test Archive, Share and Info.
-5. Recent shows day-grouped history; Search filters All Files or Archives.
-6. Optional: open any .zip/.7z/.rar/.tar.gz from Files with "Open in Zeig".
-7. Optional: Settings (gear) has Format Guide, Backends, Privacy Policy, Open Source Acknowledgements, and Experimental > Test RAR backend (off by default, shows a warning; every RAR it creates is verified with 7-Zip).
+5. Recent shows day-grouped history; Search finds files and archives by name.
+6. Files work like the Files app: rename in place, tags, sort and list/icon views from the ⋯ menu. Add your own files with ⋯ > Import from Files… or in Files under On My iPhone > Zeig!.
+7. Optional: open any .zip/.7z/.rar/.tar.gz from Files with "Open in Zeig!".
+8. Settings (⋯ > Settings) has Storage, Format Guide, Backends, Privacy Policy and Open Source Acknowledgements.
 
 INFO.PLIST CAPABILITIES
-- UIFileSharingEnabled / LSSupportsOpeningDocumentsInPlace: exposes the app's own Documents folder in Files. Files opened from other apps are copied into it.
-- ITSAppUsesNonExemptEncryption = false: archive passwords (ZIP AES-256/ZipCrypto, 7z AES-256) encrypt local files only; nothing is transmitted.
-- UIBackgroundModes: audio (Guideline 2.5.4): required by iOS for AVPictureInPictureController, used only by an opt-in developer console window. To see it: Settings > tap the version under App 7 times > Developer > Console > Picture in picture (physical device only; the Simulator reports PiP as unsupported). The app plays and records no audio and does not otherwise run in the background.
+- UIBackgroundModes: audio – the music player above.
+- UIFileSharingEnabled / LSSupportsOpeningDocumentsInPlace: shows the app's own Documents folder in Files. Files opened from other apps are copied into it.
+- ITSAppUsesNonExemptEncryption = false: archive passwords (ZIP AES-256/ZipCrypto, 7z AES-256, RAR) encrypt local files only; nothing is transmitted.
 
 TESTED ON
-iPhone 15 Pro and iPad Pro (2021); Simulator: iPhone 17 Pro Max (iOS 26.2), iPad Pro 13-inch M5 (iPadOS 26.2).
+iPhone 15 Pro and iPad Pro (2021); Simulator: iPhone 17 Pro Max, iPad Pro 13-inch (M5), iPhone Duo.
 
 TECHNOLOGY
-Everything runs locally. Open-source engines built from source: 7-Zip 26.05 (LGPL 2.1+, BSD 3-Clause parts; its unRAR code is used only to read RAR, never to create it), libarchive 3.8.10 (BSD 2-Clause) with XZ Utils, Zstandard and LZ4, and rars 0.12.3 (Apache 2.0, via UniFFI) used only when the user enables experimental RAR creation. Licenses are listed in-app. Apple APIs: SwiftUI, QuickLook, QuickLookThumbnailing, UniformTypeIdentifiers, fileImporter/fileMover, AVKit.
+Everything runs locally. Open-source engines built from source: 7-Zip 26.05 (LGPL 2.1+, BSD 3-Clause parts; its unRAR code only reads RAR, never creates it), libarchive 3.8.10 (BSD 2-Clause) with XZ Utils, Zstandard and LZ4, and rars 0.12.3 (Apache 2.0, via UniFFI), which writes RAR archives; every RAR it writes is checked with 7-Zip. Licenses are listed in-app. Apple APIs: SwiftUI, QuickLook, QuickLookThumbnailing, UniformTypeIdentifiers, fileImporter/fileMover, AVFoundation, MediaPlayer (Now Playing), AVKit.
 
-No regional differences. No regulated or third-party media content. Not affiliated with 7-Zip, libarchive or RARLAB; RAR is a trademark of win.rar GmbH.
+Sample music: Debussy "Clair de Lune" (public domain) and Bach-Marcello Adagio BWV 974 played by Constantin Stephan (CC BY-SA 4.0), both via Wikimedia Commons; credits are in the Samples folder's Read Me.
+
+No regional differences. Not affiliated with 7-Zip, libarchive or RARLAB; RAR is a trademark of win.rar GmbH.

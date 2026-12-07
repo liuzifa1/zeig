@@ -1,8 +1,9 @@
-# Zeig — App Store Connect Metadata
+# Zeig! — App Store Connect Metadata (version 0.4.0)
 
 ## Listing Fields
 
 - **App Name:** `Zeig!`
+- **Version:** `0.4.0` (build 1; `MARKETING_VERSION` in `project.yml`)
 - **Subtitle (27 / 30 chars):** `ZIP, 7z, RAR & Tar Archives`
 - **Primary Category:** `Utilities`
 - **Secondary Category:** `Productivity`
@@ -25,27 +26,32 @@ Open and create ZIP, 7z, tar, GZIP, Zstandard, ISO, and more directly on iPhone 
 ### Description
 
 ```
-Zeig is a fast, native archive manager for iPhone and iPad. Browse files like the Files app, peek inside archives before extracting, and create compressed archives in dozens of formats—all completely offline on your device.
+Zeig! is a fast, native archive manager for iPhone and iPad. Browse files like the Files app, peek inside archives before extracting, and create compressed archives in dozens of formats, all offline on your device.
 
 OPEN & CREATE ARCHIVES ON DEVICE
-• Create & open: ZIP, 7z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, TAR.LZ4, GZIP, BZIP2, XZ, Zstandard, LZ4, Lzip, LZMA, Unix compress (.Z), ISO, CPIO, XAR, and WIM.
-• Open & extract: RAR, CAB, DMG, LZH, AR, DEB, ARJ, CHM, RPM, MSI, SquashFS, VHD/VHDX, VMDK, and many more formats detected automatically by content.
-• Opt-in experimental RAR creation via rars, automatically checked with 7-Zip.
+• Create & open: ZIP, 7z, RAR, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, TAR.LZ4, GZIP, BZIP2, XZ, Zstandard, LZ4, Lzip, LZMA, Unix compress (.Z), ISO, CPIO, XAR, and WIM.
+• Open & extract: CAB, DMG, LZH, AR, DEB, ARJ, CHM, RPM, MSI, SquashFS, VHD/VHDX, VMDK, and many more formats detected automatically by content.
+• Every RAR archive Zeig! creates is checked with 7-Zip.
 
 INSPECT BEFORE YOU EXTRACT
 • Browse the folder tree inside any archive with file sizes, dates, and lock indicators on encrypted items.
-• Tap any file inside an archive to preview it immediately with Quick Look.
-• Extract a single file or folder, or tap Extract All to unpack cleanly into a folder next to the archive.
-• Run Test Archive to verify integrity or open Info to inspect compression savings, method, and engine details.
+• Tap any file inside an archive to preview it right away.
+• Extract a single file or folder, or tap Extract All to unpack into a folder next to the archive.
+• Run Test Archive to verify integrity, or open Info to see compression savings, method, and engine details.
 
-BUILT FOR iOS & iPadOS
-• Files-style Browse tab with inline folder expansion, Quick Look thumbnails, back/forward navigation, drag selection, and system Move sheet support.
-• Create archives with custom names, compression levels, optional passwords (ZIP AES-256 / ZipCrypto, 7z), and per-format Advanced settings with built-in Format Guide explanations.
-• Recent tab grouped by day, instant Search across all files or archives only, and Open in Zeig from Files and other apps.
-• Designed in SwiftUI with Liquid Glass on iOS 26 and iPadOS 26.
+PLAY YOUR MUSIC
+• Tap a song to play it, then the rest of the folder in order.
+• Keeps playing in the background, with Lock Screen and Control Center controls.
+
+BUILT FOR iPhone & iPad
+• Files-style lists and icons with thumbnails, rename in place, tags, sorting, drag selection, and the system Move sheet.
+• Create archives with custom names, compression levels, optional passwords (ZIP AES-256 / ZipCrypto, 7z, RAR), and per-format Advanced settings explained in the built-in Format Guide.
+• Recent grouped by day, instant Search, and Open in Zeig! from Files and other apps.
+• Sidebar layout on iPad and on the open iPhone Duo; Liquid Glass on iOS 26 and later.
+• Sample files to try it out on first launch.
 
 PRIVATE BY DESIGN
-• Works 100% offline—your files never leave your device.
+• Works 100% offline: your files never leave your device.
 • No accounts, no ads, no analytics, and no tracking.
 • Passwords are used only for the current operation and are never stored.
 
@@ -59,7 +65,7 @@ The notes field takes at most 4,000 characters: paste `AppReviewNotes.txt`, a co
 
 ## App Privacy (Nutrition Label)
 
-- **Data Not Collected:** Zeig does not collect, sell, share, or track any user data. No third-party SDKs, no analytics, and no network connections.
+- **Data Not Collected:** Zeig! does not collect, sell, share, or track any user data. No third-party SDKs, no analytics, and no network connections.
 
 ---
 
