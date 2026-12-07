@@ -1,0 +1,17 @@
+Welcome to the Zeig! samples
+
+Try Zeig! with these files:
+
+- Tap a piece of music to play it. The next one plays after it, in the background too.
+- Password_zeig.zip is locked. The password is: zeig
+- Long-press a few files and choose Compress to make your own archive, then open it to look inside.
+- Tap the picture or the poem to preview it.
+
+Delete this folder whenever you like. It doesn't come back.
+
+About these files
+- Clair de Lune by Claude Debussy (1905, piano solo).opus; By Claude Debussy, Public domain, via Wikimedia Commons
+- Bach-Marcello-Adagio BWV974-Stephan.opus; Constantin Stephan, piano, CC BY-SA 4.0, via Wikimedia Commons (converted from Ogg Vorbis to Opus so it plays on iPhone and iPad)
+- Ozymandias: Percy Bysshe Shelley (1818), public domain.
+
+The Bach recording is licensed under CC BY-SA 4.0 (creativecommons.org/licenses/by-sa/4.0): you may share and adapt it if you credit Constantin Stephan and use the same license. This copy is the same recording in another format, under the same license.

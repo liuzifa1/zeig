@@ -23,6 +23,29 @@ import ZeigCore
         #expect(library.contents().allSatisfy { $0.format == .zip && $0.isArchive })
     }
 
+    @Test func samplesArriveAsAFolder() throws {
+        let library = FileLibrary(root: root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let samples = FileManager.default.temporaryDirectory.appendingPathComponent("samples-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: samples, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: samples) }
+        let readMe = samples.appendingPathComponent("Read Me.txt")
+        try Data("hi".utf8).write(to: readMe)
+        let built = Date(timeIntervalSinceNow: -86_400 * 30)
+        try FileManager.default.setAttributes([.modificationDate: built], ofItemAtPath: readMe.path)
+
+        let before = library.changeCount
+        let first = try library.addSamples(from: samples)
+        let second = try library.addSamples(from: samples)
+        #expect(first.lastPathComponent == "Samples")
+        #expect(second.lastPathComponent == "Samples 2", "never over the user's own Samples folder")
+        #expect(library.contents(of: first).map(\.name) == ["Read Me.txt"])
+        #expect(library.changeCount == before + 2)
+        let copied = try first.appendingPathComponent("Read Me.txt").resourceValues(forKeys: [.contentModificationDateKey])
+        #expect(try #require(copied.contentModificationDate).timeIntervalSinceNow > -60, "dated when it arrived, not when the app was built")
+        #expect(FileManager.default.fileExists(atPath: samples.appendingPathComponent("Read Me.txt").path), "the bundle's copy stays")
+    }
+
     @Test func foldersSortFirst() throws {
         let library = FileLibrary(root: root)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -187,17 +210,47 @@ import ZeigCore
         defer { defaults.removePersistentDomain(forName: suite) }
 
         let settings = AppSettings(defaults: defaults)
-        #expect(!settings.rarsEnabled, "the experimental backend starts off")
         #expect(settings.defaultFormat == .zip)
-        #expect(settings.routing == RoutingSettings())
+        #expect(settings.routing == RoutingSettings(rarsEnabled: true), "RAR can be created; 7-Zip opens it")
+        #expect(!settings.hasSeenRarNote)
 
-        settings.rarsEnabled = true
+        settings.rarsOpensRar = true
+        #expect(!settings.routing.rarsOpensRar, "opening with rars is a developer switch")
+        settings.developerMode = true
+        #expect(settings.routing.rarsOpensRar)
+
+        settings.hasSeenRarNote = true
+        #expect(!settings.hasAddedSamples)
+        settings.hasAddedSamples = true
         settings.defaultLevel = .maximum
         settings.remember(["7z.method": "PPMd"], for: .sevenZip)
         let reloaded = AppSettings(defaults: defaults)
-        #expect(reloaded.rarsEnabled)
+        #expect(reloaded.rarsOpensRar)
+        #expect(reloaded.hasSeenRarNote)
+        #expect(reloaded.hasAddedSamples)
         #expect(reloaded.defaultLevel == .maximum)
         #expect(reloaded.advanced(for: .sevenZip) == ["7z.method": "PPMd"])
+    }
+
+    @Test func browsingChoicesPersist() throws {
+        let suite = "zeig-tests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.fileViewStyle == .list)
+        #expect(settings.fileSort == FileSort())
+        #expect(!settings.hasSeenWelcome, "new users get the welcome guide")
+
+        settings.fileViewStyle = .icons
+        settings.fileSort = FileSort(key: .date, ascending: false)
+        settings.hasSeenWelcome = true
+        settings.hiddenSidebarRows = ["recent", "tag.Red"]
+        let reloaded = AppSettings(defaults: defaults)
+        #expect(reloaded.fileViewStyle == .icons)
+        #expect(reloaded.fileSort == FileSort(key: .date, ascending: false))
+        #expect(reloaded.hasSeenWelcome)
+        #expect(reloaded.hiddenSidebarRows == ["recent", "tag.Red"])
     }
 }
 
@@ -244,5 +297,122 @@ import ZeigCore
         #expect(!StorageReport.isExtractionName("photos ", stem: "photos"))
         #expect(!StorageReport.isExtractionName("photos2", stem: "photos"))
         #expect(!StorageReport.isExtractionName("photos old", stem: "photos"))
+    }
+}
+
+@Suite struct FileBrowsingTests {
+    private func item(_ name: String, folder: Bool = false, size: UInt64 = 0, age: TimeInterval = 0) -> FileItem {
+        FileItem(
+            url: URL(fileURLWithPath: "/root/\(name)"), relativePath: name, isDirectory: folder, size: size,
+            modified: Date(timeIntervalSinceReferenceDate: 1_000_000 - age),
+            format: folder ? nil : FormatDetector.format(forName: name)
+        )
+    }
+
+    @Test func sortsByEachKey() {
+        let items = [
+            item("b.zip", size: 30, age: 10), item("Photos", folder: true, age: 5),
+            item("a.txt", size: 10, age: 30), item("c.7z", size: 20, age: 1),
+        ]
+        let names = { (sort: FileSort) in sort.sorted(items).map(\.name) }
+        #expect(names(FileSort(key: .name)) == ["Photos", "a.txt", "b.zip", "c.7z"], "folders first, then A to Z")
+        #expect(names(FileSort(key: .name, ascending: false)) == ["Photos", "c.7z", "b.zip", "a.txt"], "folders stay first")
+        #expect(names(FileSort(key: .date, ascending: false)) == ["c.7z", "Photos", "b.zip", "a.txt"], "newest first")
+        #expect(names(FileSort(key: .size, ascending: false)) == ["b.zip", "c.7z", "a.txt", "Photos"], "largest first")
+        #expect(names(FileSort(key: .kind)) == ["Photos", "c.7z", "b.zip", "a.txt"], "folders, archives by format, then others")
+    }
+
+    @Test func choosingTheSameKeyFlipsTheOrder() {
+        let byName = FileSort()
+        #expect(byName.choosing(.name) == FileSort(key: .name, ascending: false))
+        #expect(byName.choosing(.date) == FileSort(key: .date, ascending: false), "a new key starts newest first")
+        #expect(byName.choosing(.size).ascending == false)
+        #expect(FileSort(key: .date).choosing(.kind).ascending)
+    }
+
+    @Test func kindsMatchAndGroup() {
+        let items = [
+            item("a.zip"), item("b.zip"), item("c.rar"), item("Photos", folder: true), item("notes.txt"),
+        ]
+        #expect(FileKind.archives.matches(items[0]))
+        #expect(!FileKind.archives.matches(items[3]))
+        #expect(FileKind.format(.rar).matches(items[2]))
+        #expect(FileKind.otherFiles.matches(items[4]))
+        let groups = FileKind.groups(in: items)
+        #expect(groups.map(\.kind) == [.archives, .format(.zip), .format(.rar), .folders, .otherFiles])
+        #expect(groups.map(\.count) == [3, 2, 1, 1, 1])
+        #expect(FileKind.groups(in: []).map(\.kind) == [.archives, .folders, .otherFiles], "the fixed rows stay")
+    }
+}
+
+@MainActor
+@Suite struct TagTests {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("zeig-tags-\(UUID().uuidString)")
+
+    @Test func attributeRoundTripsInFinderFormat() throws {
+        let library = FileLibrary(root: root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("a.zip")
+        try Data("zip".utf8).write(to: file)
+        #expect(TagAttribute.read(file).isEmpty)
+
+        let tags = [FileTag("Red", color: .red), FileTag("Work", color: .none)]
+        try TagAttribute.write(tags, to: file)
+        #expect(TagAttribute.read(file) == tags)
+        #expect(library.item(for: file)?.tags == tags)
+        #expect(TagAttribute.encode(FileTag("Red", color: .red)) == "Red\n6", "Finder's numbering: red is 6")
+        #expect(TagAttribute.decode("Home") == FileTag("Home", color: .none))
+
+        try TagAttribute.write([], to: file)
+        #expect(TagAttribute.read(file).isEmpty)
+        try TagAttribute.write([], to: file)   // removing twice is fine
+    }
+
+    @Test func tagsFollowRenamesAndSelectionsToggle() throws {
+        let library = FileLibrary(root: root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let a = root.appendingPathComponent("a.txt"), b = root.appendingPathComponent("b.txt")
+        try Data().write(to: a)
+        try Data().write(to: b)
+        let red = FileTag("Red", color: .red)
+
+        try library.setTag(red, on: [a, b], adding: true)
+        try library.setTag(red, on: [a, b], adding: true)   // no duplicates
+        #expect(TagAttribute.read(a) == [red])
+        let renamed = try library.rename(a, to: "c.txt")
+        #expect(TagAttribute.read(renamed) == [red], "the tag stays on the file")
+        #expect(library.items(taggedWith: "Red").map(\.name).sorted() == ["b.txt", "c.txt"])
+
+        try library.setTag(red, on: [b], adding: false)
+        #expect(TagAttribute.read(b).isEmpty)
+    }
+
+    @Test func storeRenamesAndDeletesOnFilesToo() throws {
+        let suite = "zeig-tags-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let library = FileLibrary(root: root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("a.txt")
+        try Data().write(to: file)
+
+        let store = TagStore(defaults: defaults)
+        #expect(store.tags == FileTag.defaults)
+        let work = try #require(store.add(" Work ", color: .blue))
+        #expect(work.name == "Work")
+        #expect(store.add("work", color: .red) == work, "names are unique, ignoring case")
+        #expect(store.add("  ", color: .red) == nil)
+
+        try library.setTag(work, on: [file], adding: true)
+        try store.rename("Work", to: "Office", in: library)
+        #expect(TagAttribute.read(file) == [FileTag("Office", color: .blue)])
+        #expect(throws: TagError.nameTaken("Red")) { try store.rename("Office", to: "Red", in: library) }
+
+        store.move(fromOffsets: [store.tags.count - 1], toOffset: 0)
+        #expect(TagStore(defaults: defaults).tags.first?.name == "Office", "order and names are saved")
+
+        try store.delete("Office", in: library)
+        #expect(TagAttribute.read(file).isEmpty)
+        #expect(store.tag(named: "Office") == nil)
     }
 }

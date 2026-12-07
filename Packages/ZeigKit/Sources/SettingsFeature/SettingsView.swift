@@ -4,16 +4,19 @@ import ZeigCore
 import ZeigDesign
 import ZeigStore
 
-/// The Settings sheet, opened from the gear in every tab's header.
+/// The Settings sheet, opened from every ⋯ menu (the sidebar's, beside the sidebar).
 ///
 /// Laid out like Filz!'s: a Form in its own NavigationStack with a close button at the top
 /// right, settings first and an About section with the app's version and the Backends and About pages at the end.
 public struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
-    @State private var confirmingRars = false
     @State private var versionTaps = 0
     @State private var developerNotice = false
+    // Developer's presentations, here on the form rather than on its section (see DeveloperSection).
+    @State private var showsConsole = false
+    @State private var isExportingLog = false
+    @State private var showsWelcome = false
 
     public init() {}
 
@@ -30,26 +33,25 @@ public struct SettingsView: View {
                     Picker("Default level", selection: $settings.defaultLevel) {
                         ForEach(CompressionLevel.allCases) { Text($0.displayName).tag($0) }
                     }
+                    // Developers only: outside developer mode 7-Zip always opens RAR
+                    // (`AppSettings.routing` ignores the switch there too).
+                    if settings.developerMode {
+                        Toggle("Open RAR with rars", isOn: $settings.rarsOpensRar)
+                    }
                 } header: {
                     Text("Creating Archives")
-                } footer: {
-                    Text("Preselected when you compress files. You can change them each time.")
                 }
 
                 Section {
                     NavigationLink("Storage") { StorageView() }
-                } footer: {
-                    Text("See what takes space, and delete what you don't need.")
                 }
-
-                experimentalSection
 
                 Section("Help") {
                     NavigationLink("Format Guide") { FormatGuideView() }
                 }
 
                 if settings.developerMode {
-                    DeveloperSection()
+                    DeveloperSection(showsConsole: $showsConsole, isExporting: $isExportingLog, showsWelcome: $showsWelcome)
                 }
 
                 Section("About") {
@@ -69,16 +71,13 @@ public struct SettingsView: View {
                     Button("Close", systemImage: "xmark") { dismiss() }
                 }
             }
+            .sheet(isPresented: $showsConsole) { ConsoleView() }
+            .sheet(isPresented: $showsWelcome) { WelcomeView { showsWelcome = false } }
+            .logExporter(isPresented: $isExportingLog)
             .alert("Developer mode is on", isPresented: $developerNotice) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("The Developer section is above About: the console and the Font Lab. A console button also appears next to Settings in Browse and Recent.")
-            }
-            .alert("Turn on rars?", isPresented: $confirmingRars) {
-                Button("Cancel", role: .cancel) {}
-                Button("Turn On") { settings.rarsEnabled = true }
-            } message: {
-                Text("RAR archives will be created by rars, an independent open-source implementation that is still experimental. Archives it makes may not open in other apps, and it is slower than WinRAR.\n\nZeig! checks every RAR it creates with 7-Zip and warns you if the check fails. Keep your original files until you've checked an archive opens where you need it.")
+                Text("How did you find it?")
             }
         }
     }
@@ -91,38 +90,6 @@ public struct SettingsView: View {
             settings.developerMode = true
             developerNotice = true
             versionTaps = 0
-        }
-    }
-
-    private var experimentalSection: some View {
-        Section {
-            Toggle(isOn: Binding(
-                get: { settings.rarsEnabled },
-                set: { on in
-                    if on {
-                        confirmingRars = true
-                    } else {
-                        settings.rarsEnabled = false
-                        settings.rarsOpensRar = false
-                    }
-                }
-            )) {
-                HStack {
-                    Text("Enable rars")
-                    ExperimentalBadge()
-                }
-            }
-            Toggle("Use it for opening RAR too", isOn: Binding(
-                get: { settings.rarsOpensRar },
-                set: { settings.rarsOpensRar = $0 }
-            ))
-            .disabled(!settings.rarsEnabled)
-            NavigationLink("About creating RAR archives") {
-                if let topic = GuideTopic.topic("rar-experimental") { GuideTopicView(topic: topic) }
-            }
-        } header: {
-            // The badge on the switch and the confirmation before it turns on are the warning.
-            Text("Experimental")
         }
     }
 }

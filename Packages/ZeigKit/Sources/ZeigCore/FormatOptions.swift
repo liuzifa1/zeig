@@ -132,7 +132,7 @@ public enum FormatOptions {
         guide: "iso"
     )
 
-    // MARK: RAR (experimental, rars)
+    // MARK: RAR (rars)
 
     public static let rarVersion = FormatOption(
         id: "rar.version",
@@ -174,7 +174,9 @@ public enum FormatOptions {
             .init("100m", "100 MB"),
             .init("700m", "700 MB"),
             .init("2g", "2 GB"),
-            .init("4g", "4 GB (FAT32)"),
+            // One byte under 4 GB is FAT32's limit, so exactly 4 GB ("4g") wouldn't fit.
+            // 4095 MB, like WinRAR's FAT32 choice.
+            .init("4095m", "4 GB (FAT32)"),
         ]),
         guide: "volumes"
     )

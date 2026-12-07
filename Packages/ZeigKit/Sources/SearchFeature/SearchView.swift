@@ -1,5 +1,4 @@
 import ArchiveFeature
-import QuickLook
 import SwiftUI
 import ZeigCore
 import ZeigDesign
@@ -37,42 +36,78 @@ enum SearchScope: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// The Search tab: file names anywhere in the app's folder, with a Photos-style switch
-/// between all files and archives only, each showing its count.
+/// The Search tab: file names anywhere in the app's folder, with a Photos-style switch between
+/// all files and archives only, each with its count.
 ///
-/// Lives in the tab bar's search slot (`Tab(role: .search)`); the large "Search" title is a
-/// leading toolbar item so it never collapses, and the switch is pinned under it
-/// (`pinnedTopBar`), with results scrolling under both behind the soft edge.
+/// In the tab layout it lives in the tab bar's search slot (`Tab(role: .search)`) with the
+/// field in the tab bar (iOS 26+); beside the sidebar, the field is in its own bar. It has the
+/// shared top bar (back and forward, a large title that collapses, the ⋯ menu), and the switch
+/// is pinned under it (`pinnedTopBar`), with results scrolling under both behind the soft edge.
 public struct SearchView: View {
     @Bindable var session: SearchSession
-    @Environment(FileLibrary.self) private var library
-    @Environment(\.showSettings) private var showSettings
-    @State private var scope = SearchScope.all
-    @State private var everything: [FileItem] = []
-    @State private var previewURL: URL?
-    @State private var selection: Set<String> = []
-    @State private var pushed: LibraryRoute?
-    @Environment(\.fontTheme) private var fonts
+    let navigator: LibraryNavigator
+    /// The field goes in the tab bar (tab layout, 26+) rather than in the page's bar.
+    let fieldInTabBar: Bool
 
-    public init(session: SearchSession) {
+    public init(session: SearchSession, navigator: LibraryNavigator, fieldInTabBar: Bool) {
         self.session = session
+        self.navigator = navigator
+        self.fieldInTabBar = fieldInTabBar
     }
 
+    public var body: some View {
+        LibraryStack(navigator: navigator) {
+            SearchResults(session: session)
+                .modifier(InlineSearchField(session: session, enabled: !fieldInTabBar))
+        }
+        .modifier(TabBarSearchField(session: session, enabled: fieldInTabBar))
+        // SwiftUI's way of hiding the tab bar (while selecting) would end the search here.
+        .hidesTabBarThroughUIKit()
+    }
+}
+
+/// The Search stack's root: the switch and the results.
+private struct SearchResults: View {
+    @Bindable var session: SearchSession
+    @Environment(FileLibrary.self) private var library
+    @Environment(LibraryNavigator.self) private var navigator
+    @Environment(\.libraryLayout) private var layout
+    @State private var scope = SearchScope.all
+    @State private var everything: [FileItem] = []
+    @Environment(AudioPlayer.self) private var player
+    @State private var previewURL: URL?
+    @State private var selection: Set<String> = []
+
     private var query: String { session.query.trimmingCharacters(in: .whitespaces) }
+
+    private var scopes: [SearchScope] { SearchScope.allCases }
 
     private func matches(_ scope: SearchScope) -> [FileItem] {
         guard !query.isEmpty else { return [] }
         return everything
-            .filter { scope == .all || $0.isArchive }
+            .filter { item in
+                switch scope {
+                case .all: true
+                case .archives: item.isArchive
+                }
+            }
             .filter { $0.name.localizedStandardContains(query) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    public var body: some View {
-        NavigationStack {
+    private func title(_ scope: SearchScope) -> String {
+        switch scope {
+        case .all: "All Files"
+        case .archives: "Archives"
+        }
+    }
+
+    var body: some View {
+        Group {
             let results = matches(scope)
             List(results, selection: $selection) { item in
                 FileRow(item: item, detail: detail(item)).tag(item.id)
+                    .pinnedListRowMargin(besideSidebar: layout == .split)
             }
             .listStyle(.plain)
             .contextMenu(forSelectionType: String.self) { ids in
@@ -84,9 +119,6 @@ public struct SearchView: View {
                 selection = []
                 if let item = results.first(where: { ids.contains($0.id) }) { open(item) }
             }
-            .navigationDestination(item: $pushed) { route in
-                LibraryDestination(route, listedIn: nil) { pushed = $0 }
-            }
             .overlay {
                 if query.isEmpty {
                     ContentUnavailableView("Search Your Files", systemImage: "magnifyingglass", description: Text("Find files and archives by name."))
@@ -95,33 +127,20 @@ public struct SearchView: View {
                 }
             }
             .pinnedTopBar {
-                ScopeSwitcher(selection: $scope, options: SearchScope.allCases) { option in
-                    let title = option == .all ? "All Files" : "Archives"
-                    return query.isEmpty ? title : "\(title) (\(matches(option).count))"
+                ScopeSwitcher(selection: $scope, options: scopes) { option in
+                    query.isEmpty ? title(option) : "\(title(option)) (\(matches(option).count))"
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 4)
                 .padding(.bottom, 10)
             }
-            .softTopScrollEdge()
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #else
-            .navigationTitle("Search")
-            #endif
-            .toolbar {
-                #if os(iOS)
-                LargeTitleItem("Search")
-                #endif
-                ToolbarItem(placement: .primaryAction) {
-                    Button("Settings", systemImage: "gearshape") { showSettings() }
-                }
+            .libraryTopBar(title: "Search", showsMenu: false) {
+                EmptyView()
             }
-            .modifier(InlineSearchField(session: session))
-            .quickLookPreview($previewURL)
+            .filePreview($previewURL)
+            .onChange(of: previewURL) { _, url in if url != nil { player.notePreview() } }
+            .task(id: library.changeCount) { everything = library.allItems() }
         }
-        .modifier(TabBarSearchField(session: session))
-        .task(id: library.changeCount) { everything = library.allItems() }
     }
 
     private func detail(_ item: FileItem) -> String {
@@ -130,17 +149,28 @@ public struct SearchView: View {
         return folder.isEmpty ? item.size.formattedByteCount : "In \(folder) · \(item.size.formattedByteCount)"
     }
 
+    /// Folders and archives push; audio plays, with the other audio results after it; other
+    /// files open in Quick Look.
     private func open(_ item: FileItem) {
-        if let route = LibraryOpen.route(for: item) { pushed = route } else { previewURL = item.url }
+        if let route = LibraryOpen.route(for: item) {
+            navigator.push(route)
+        } else if AudioPlayer.canPlay(item.url),
+                  let queue = PlayQueue(matches(scope).filter { !$0.isDirectory }.map(\.url), startingAt: item.url, isPlayable: AudioPlayer.canPlay) {
+            player.play(queue)
+        } else {
+            previewURL = item.url
+        }
     }
 }
 
-/// iOS 26+: the field attached outside the navigation stack, so it lives in the tab bar.
+/// iOS 26+, tab layout: the field attached outside the navigation stack, so it lives in the
+/// tab bar.
 private struct TabBarSearchField: ViewModifier {
     @Bindable var session: SearchSession
+    let enabled: Bool
 
     func body(content: Content) -> some View {
-        if SearchSession.fieldBelongsToTabView {
+        if enabled, SearchSession.fieldBelongsToTabView {
             content
                 .searchable(text: $session.query, isPresented: $session.isPresented, prompt: "File names")
                 .searchPresentationToolbarBehavior(.avoidHidingContent)
@@ -150,12 +180,13 @@ private struct TabBarSearchField: ViewModifier {
     }
 }
 
-/// iOS 18: the field in this page's navigation bar.
+/// iOS 18, or beside the sidebar: the field in this page's navigation bar.
 private struct InlineSearchField: ViewModifier {
     @Bindable var session: SearchSession
+    let enabled: Bool
 
     func body(content: Content) -> some View {
-        if SearchSession.fieldBelongsToTabView {
+        if !enabled, SearchSession.fieldBelongsToTabView {
             content
         } else {
             content

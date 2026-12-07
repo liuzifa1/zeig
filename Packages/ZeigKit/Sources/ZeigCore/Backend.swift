@@ -6,7 +6,7 @@ public enum BackendID: String, Sendable, Codable, CaseIterable, Identifiable {
     case sevenZip
     /// libarchive: formats 7-Zip lacks, or can only read where libarchive also writes.
     case libArchive
-    /// rars: experimental, RAR only, opt-in (Settings → Experimental).
+    /// rars: creates RAR (no other engine can); opens RAR only with the Developer switch.
     case rars
 
     public var id: String { rawValue }

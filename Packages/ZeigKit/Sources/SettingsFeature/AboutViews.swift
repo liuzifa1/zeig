@@ -34,9 +34,9 @@ struct BackendsView: View {
             Section {
                 backend(.sevenZip, version: SevenZipBackend().version, role: "Main backend. Opens almost every format, and creates ZIP, 7z, TAR, GZIP, BZIP2, XZ and WIM.")
                 backend(.libArchive, version: LibArchiveBackend().version, role: "Creates and opens the formats 7-Zip can't create: tar.gz and other compressed tars, Zstandard, LZ4, ISO, CPIO, XAR and more. Also tries files 7-Zip can't open.")
-                backend(.rars, version: RarsBackend().version, role: settings.rarsEnabled
-                        ? "Turned on. Creates RAR archives\(settings.rarsOpensRar ? " and opens them" : ""). Experimental."
-                        : "Off. Turn on in Settings → Experimental to create RAR archives.")
+                backend(.rars, version: RarsBackend().version, role: settings.routing.rarsOpensRar
+                        ? "Creates RAR archives, and opens them (Developer setting)."
+                        : "Creates RAR archives. Every one is checked with 7-Zip, which opens RAR.")
             }
             Section {
                 ForEach(ArchiveFormat.allCases) { format in
@@ -53,8 +53,6 @@ struct BackendsView: View {
                 }
             } header: {
                 Text("By format")
-            } footer: {
-                Text("7-Zip handles a format when it can both create and open it. libarchive takes the formats 7-Zip doesn't have, or can only open while libarchive can create them too. If a format can only be opened, 7-Zip opens it. Formats not listed are detected by 7-Zip from their contents.")
             }
             Section("libarchive build") {
                 Text(LibArchiveBackend().versionDetails)
@@ -71,7 +69,6 @@ struct BackendsView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(id.displayName).font(.headline)
-                if id == .rars { ExperimentalBadge() }
                 Spacer()
                 Text(version).foregroundStyle(.secondary)
             }
@@ -142,7 +139,7 @@ struct PrivacyPolicyView: View {
                 Text("Files you import are copied into \(AppInfo.displayName)'s own folder (On My iPhone › \(AppInfo.displayName) in the Files app). Deleting the app deletes that folder.")
             }
             Section("Stored on this device") {
-                Text("Your settings and the Recent list. Clear Recent from the + menu on the Recent tab.")
+                Text("Your settings and the Recent list. Clear Recent from the ⋯ menu on Recent.")
                 Text("Passwords you type are used for that one operation and never stored.")
             }
             Section("Contact") {
@@ -199,7 +196,7 @@ struct OpenSourceView: View {
         ),
         Component(
             name: "rars", version: RarsBackend().version,
-            detail: "bitplane and contributors. Independent RAR implementation in Rust, used for the experimental RAR backend. Its Rust dependencies (aes, hmac, sha1, sha2, crc32fast, aho-corasick, rayon, getrandom, zeroize) are MIT / Apache 2.0.",
+            detail: "bitplane and contributors. Independent RAR implementation in Rust, used to create RAR archives. Its Rust dependencies (aes, hmac, sha1, sha2, crc32fast, aho-corasick, rayon, getrandom, zeroize) are MIT / Apache 2.0.",
             license: "Apache 2.0",
             url: URL(string: "https://github.com/bitplane/rars")!
         ),

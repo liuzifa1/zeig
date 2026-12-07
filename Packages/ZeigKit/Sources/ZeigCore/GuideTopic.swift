@@ -12,12 +12,33 @@ public struct GuideTopic: Sendable, Identifiable, Hashable {
     public var summary: String
     /// Paragraphs.
     public var body: [String]
+    /// The same explanation in titled parts, for a topic long enough to need them (the RAR
+    /// page). When there are sections, the guide shows them instead of `body`; `body` stays the
+    /// plain text (search, and places that show a topic as paragraphs).
+    public var sections: [Section]
+    /// Fine print under the sections (the RAR trademark).
+    public var footnote: String?
 
-    public init(id: ID, title: String, summary: String, body: [String]) {
+    /// A titled part of a topic, with an SF Symbol for its heading.
+    public struct Section: Sendable, Hashable {
+        public var title: String
+        public var symbol: String
+        public var text: String
+
+        public init(_ title: String, symbol: String, text: String) {
+            self.title = title
+            self.symbol = symbol
+            self.text = text
+        }
+    }
+
+    public init(id: ID, title: String, summary: String, body: [String], sections: [Section] = [], footnote: String? = nil) {
         self.id = id
         self.title = title
         self.summary = summary
         self.body = body
+        self.sections = sections
+        self.footnote = footnote
     }
 
     public static func topic(_ id: ID) -> GuideTopic? { all.first { $0.id == id } }
@@ -47,16 +68,21 @@ public struct GuideTopic: Sendable, Identifiable, Hashable {
             ]
         ),
         GuideTopic(
-            id: "rar-experimental",
-            title: "Creating RAR archives (experimental)",
-            summary: "Done by rars, an independent open-source RAR implementation. Off by default.",
+            id: "rar-creation",
+            title: "Creating RAR archives",
+            summary: "Made by an independent open-source RAR implementation and checked after every archive.",
             body: [
                 "RAR is a proprietary format, and the official RAR software can't be built into apps. Zeig! creates RAR archives with rars, an independent open-source implementation of the format (github.com/bitplane/rars).",
-                "rars is young. Its author says it needs more testing at volume, and it is slower and compresses slightly less than WinRAR. Treat archives it makes as experimental: keep your originals until you have checked the archive opens where you need it.",
-                "To catch problems early, Zeig! opens every RAR archive rars creates with 7-Zip, a separate RAR reader, and tells you if the check fails.",
-                "Opening RAR archives normally uses 7-Zip, which is well tested. You can also let rars open them, to try it out.",
+                "RAR has changed over the years, and apps differ in which versions and features they read. Some apps, older ones especially, may not open every archive fully. For important files, keep the originals until you've opened the archive where you need it.",
+                "Zeig! opens every RAR archive it creates with 7-Zip, a separate RAR reader, and tells you if that check fails.",
                 "RAR is a trademark of win.rar GmbH. Zeig! and rars aren't affiliated with it.",
-            ]
+            ],
+            sections: [
+                Section("How Zeig! makes RAR", symbol: "shippingbox", text: "RAR is a proprietary format, and the official RAR software can't be built into apps. Zeig! creates RAR archives with rars, an independent open-source implementation of the format (github.com/bitplane/rars)."),
+                Section("Compatibility", symbol: "arrow.left.arrow.right", text: "RAR has changed over the years, and apps differ in which versions and features they read. Some apps, older ones especially, may not open every archive fully. For important files, keep the originals until you've opened the archive where you need it."),
+                Section("Every archive is checked", symbol: "checkmark.seal", text: "Zeig! opens every RAR archive it creates with 7-Zip, a separate RAR reader, and tells you if that check fails."),
+            ],
+            footnote: "RAR is a trademark of win.rar GmbH. Zeig! and rars aren't affiliated with it."
         ),
     ]
 

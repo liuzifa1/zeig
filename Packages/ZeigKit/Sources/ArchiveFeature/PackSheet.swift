@@ -26,6 +26,7 @@ struct PackSheet: View {
     @State private var guide: GuideTopic?
     @State private var actions = ArchiveActions()
     @State private var verificationFailure: String?
+    @State private var showsRarNote = false
     @State private var loaded = false
 
     private var router: BackendRouter { BackendRouter(settings: settings.routing) }
@@ -60,13 +61,22 @@ struct PackSheet: View {
             .alert("7-Zip couldn't read the archive back", isPresented: Binding(get: { verificationFailure != nil }, set: { if !$0 { verificationFailure = nil } })) {
                 Button("OK", role: .cancel) { finish() }
             } message: {
-                Text("The RAR archive was made by the experimental backend, and the check with 7-Zip failed, so other apps may not open it. It has been kept so you can try it; your original files weren't changed.\n\n\(verificationFailure ?? "")")
+                Text("Zeig! checks every RAR archive it makes with 7-Zip, and this check failed, so other apps may not open it. It has been kept so you can try it; your original files weren't changed.\n\n\(verificationFailure ?? "")")
             }
             .archiveActions(actions)
             .interactiveDismissDisabled(actions.operation.isRunning)
         }
         .onAppear(perform: loadDefaults)
-        .onChange(of: format) { _, new in advanced = settings.advanced(for: new) }
+        .onChange(of: format) { _, new in
+            advanced = settings.advanced(for: new)
+            if new == .rar, !settings.hasSeenRarNote { showsRarNote = true }
+        }
+        // Once, the first time RAR is picked: what to expect from other RAR apps.
+        .alert("About RAR Compatibility", isPresented: $showsRarNote) {
+            Button("OK") { settings.hasSeenRarNote = true }
+        } message: {
+            Text("RAR archives made by Zeig! may not open fully in some RAR apps, especially older versions. For important files, keep the originals until you've opened the archive where you need it.")
+        }
     }
 
     // MARK: Sections
@@ -92,18 +102,12 @@ struct PackSheet: View {
                 }
                 Section("More formats") {
                     ForEach(router.creatableFormats.filter { !ArchiveFormat.common.contains($0) }) { format in
-                        Text(format == .rar ? "RAR (experimental)" : format.displayName).tag(format)
+                        Text(format.displayName).tag(format)
                     }
                 }
             }
             if format == .rar {
-                Label {
-                    Text("RAR archives are made by rars, an experimental open-source implementation. Keep your originals until you've checked the archive opens where you need it.")
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                }
-                .font(.footnote)
-                explanation("Zeig! checks every RAR it makes with 7-Zip.", topic: "rar-experimental")
+                explanation("Some RAR apps, older ones especially, may not open every archive fully. Keep the originals of important files.", topic: "rar-creation")
             } else if format.isSingleFile {
                 explanation(
                     singleFileProblem ?? "Compresses one file, without folders.",

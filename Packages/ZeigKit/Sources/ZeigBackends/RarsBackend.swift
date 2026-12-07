@@ -5,9 +5,9 @@ import ZeigRars
 /// rars, an independent RAR implementation in Rust, through UniFFI (`ZeigRars`, generated
 /// from Native/rars-ffi).
 ///
-/// **Experimental.** Used only when the user turns it on in Settings, and `ArchiveService`
-/// has 7-Zip test every archive it creates. See GuideTopic "rar-experimental" for what the
-/// user is told.
+/// The only engine that creates RAR. It's young, so `ArchiveService` has 7-Zip test every
+/// archive it creates, and opening RAR stays with 7-Zip unless a developer switches it. See
+/// GuideTopic "rar-creation" for what the user is told.
 public struct RarsBackend: ArchiveBackend {
     public let id = BackendID.rars
 

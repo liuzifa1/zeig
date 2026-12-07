@@ -9,7 +9,7 @@ The three engines behind `ArchiveBackend`, and `ArchiveService`, the one thing t
 | `ArchiveService` | Routes through `BackendRouter`, falls back to the other engine when a file won't open, runs the blocking work on a detached task (`background`), extracts into new folders next to archives, and has 7-Zip check everything rars writes (`verifyWithSevenZip`). |
 | `SevenZipBackend` | 7-Zip through the C bridge (`CSevenZip`, `Native/zeig7z`). Maps formats to 7-Zip handler names and `PackRequest`s to `-m` properties (`properties(for:)`). |
 | `LibArchiveBackend` | libarchive's C API directly (`CLibArchive`). Streams; one pass per operation. Runs under a per-thread UTF-8 locale (`withUTF8Locale`). |
-| `RarsBackend` | rars through UniFFI (`ZeigRars`). Experimental. Maps options in `options(for:)`. |
+| `RarsBackend` | rars through UniFFI (`ZeigRars`): creates RAR, every archive checked by 7-Zip afterwards. Maps options in `options(for:)`. |
 | `SourceWalker` | Lists files for libarchive the same way 7-Zip and rars name them. |
 
 ## Rules

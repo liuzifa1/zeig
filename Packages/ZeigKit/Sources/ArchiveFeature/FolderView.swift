@@ -1,4 +1,3 @@
-import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
 import ZeigBackends
@@ -6,25 +5,32 @@ import ZeigCore
 import ZeigDesign
 import ZeigStore
 
-/// A pushed folder (from Browse, Recent, Search or another folder): the system navigation bar
-/// with the folder's name, + in the toolbar, and Select / Select All / Done while selecting.
-/// Subfolders push too. (Browse and Recent show the same list under their own headers.)
+/// A screen of files: a folder of the library, every file of a kind, or the Recent list, under
+/// the shared top bar (`libraryTopBar`): back and forward, the large title with the count and
+/// size under it, and the ⋯ menu (`FolderMenu`). While selecting, Select All and Done take the
+/// bar, and the selection toolbar the tab bar's place.
 public struct FolderView: View {
     @State private var model: FolderModel
     @Environment(FileLibrary.self) private var library
+    @Environment(RecentStore.self) private var recent
 
-    /// `showing` is a subfolder to push on top right away (`LibraryRoute.folderShowing`).
-    public init(folder: URL, showing child: URL? = nil) {
-        let model = FolderModel(folder: folder)
-        model.pushed = child.map { .folder($0) }
-        _model = State(initialValue: model)
+    public init(_ source: FolderModel.Source) {
+        _model = State(initialValue: FolderModel(source))
     }
 
     public var body: some View {
+        @Bindable var model = model
         FolderContent(model: model)
-            .navigationTitle(model.isSelecting ? selectionTitle : title)
-            .inlineNavigationTitle()
-            .softTopScrollEdge()
+            .libraryTopBar(
+                title: model.isSelecting ? selectionTitle : model.title(libraryRoot: library.root),
+                // Kept while selecting: a two-finger drag turns selecting on mid-gesture, and
+                // dropping the line would shift the rows up under the fingers, which ends the
+                // drag after a row or two.
+                subtitle: model.summary,
+                isSelecting: model.isSelecting
+            ) {
+                FolderMenu(model: model)
+            }
             .toolbar {
                 if model.isSelecting {
                     ToolbarItem(placement: .cancellationAction) {
@@ -33,18 +39,21 @@ public struct FolderView: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done", systemImage: "checkmark") { model.isSelecting = false }
                     }
-                } else {
-                    ToolbarItem(placement: .primaryAction) {
-                        AddMenu(model: model) { Image(systemName: "plus") }
-                    }
                 }
             }
-    }
-
-    /// The top of the library (pushed under an extracted folder) is "Browse", as in its tab,
-    /// not its name on disk.
-    private var title: String {
-        model.folder?.standardizedFileURL.path == library.root.standardizedFileURL.path ? "Browse" : model.title
+            .confirmationDialog("Clear the Recent list?", isPresented: $model.isConfirmingClear, titleVisibility: .visible) {
+                Button("Clear Recent", role: .destructive) { recent.clear() }
+            } message: {
+                Text("The files themselves stay where they are.")
+            }
+            .onAppear {
+                guard model.listsRecent else { return }
+                recent.prune { library.item(atRelativePath: $0) != nil }
+                model.extraSelectionAction = .init(title: "Remove from Recent", systemImage: "minus.circle") { items in
+                    for item in items { recent.remove(item.relativePath) }
+                    model.isSelecting = false
+                }
+            }
     }
 
     private var selectionTitle: String {
@@ -52,40 +61,66 @@ public struct FolderView: View {
     }
 }
 
-/// The + menu: import, paste, new folder, select, and in Recent, Clear Recent. `label` is the
-/// button's look (a glass circle in headers, a plain symbol in toolbars). In Recent, new and
-/// imported things go to the top of the app's folder and join the list.
-public struct AddMenu<Label: View>: View {
+/// A folder screen's ⋯ menu, like Files': what you can add or do here (Select, New Folder,
+/// Import, Paste; Clear Recent in Recent), then View as Icons or List, then a Sort By submenu
+/// showing the current order (choose the current key again to flip it). The top bar adds
+/// Settings after it.
+public struct FolderMenu: View {
     let model: FolderModel
-    let label: Label
     @Environment(FileLibrary.self) private var library
     @Environment(RecentStore.self) private var recent
+    @Environment(AppSettings.self) private var settings
 
-    public init(model: FolderModel, @ViewBuilder label: () -> Label) {
+    public init(model: FolderModel) {
         self.model = model
-        self.label = label()
     }
 
     public var body: some View {
-        Menu {
+        @Bindable var settings = settings
+        Section {
+            Button("Select", systemImage: "checkmark.circle") { model.isSelecting = true }
+                .disabled(model.rows.isEmpty)
+            Button("New Folder", systemImage: "folder.badge.plus") { model.isCreatingFolder = true }
             Button("Import from Files…", systemImage: "square.and.arrow.down") { model.isImporting = true }
             if FilePasteboard.hasFiles {
                 Button("Paste", systemImage: "doc.on.clipboard") {
                     Task { await paste() }
                 }
             }
-            Button("New Folder", systemImage: "folder.badge.plus") { model.isCreatingFolder = true }
-            Divider()
-            Button("Select", systemImage: "checkmark.circle") { model.isSelecting = true }
-                .disabled(model.rows.isEmpty)
-            if model.listsRecent {
+        }
+        Section {
+            Picker("View as", selection: $settings.fileViewStyle) {
+                Label("Icons", systemImage: "square.grid.2x2").tag(FileViewStyle.icons)
+                Label("List", systemImage: "list.bullet").tag(FileViewStyle.list)
+            }
+            .pickerStyle(.inline)
+        }
+        if model.isSortable {
+            Section {
+                Menu {
+                    ForEach(FileSort.Key.allCases, id: \.self) { key in
+                        // A toggle shows the check; turning the current one "off" flips its order.
+                        Toggle(isOn: Binding(
+                            get: { settings.fileSort.key == key },
+                            set: { _ in settings.fileSort = settings.fileSort.choosing(key) }
+                        )) {
+                            Text(key.title)
+                            if settings.fileSort.key == key { Text(settings.fileSort.directionTitle) }
+                        }
+                    }
+                } label: {
+                    Text("Sort By")
+                    Text(settings.fileSort.key.title)
+                    Image(systemName: "arrow.up.arrow.down")
+                }
+            }
+        }
+        if model.listsRecent {
+            Section {
                 Button("Clear Recent", systemImage: "trash", role: .destructive) { model.isConfirmingClear = true }
                     .disabled(recent.entries.isEmpty)
             }
-        } label: {
-            label
         }
-        .accessibilityLabel("Add")
     }
 
     private func paste() async {
@@ -98,16 +133,39 @@ public struct AddMenu<Label: View>: View {
     }
 }
 
-/// A folder's list (or Recent's), with everything you can do to its items:
+extension FileSort.Key {
+    var title: String {
+        switch self {
+        case .name: "Name"
+        case .kind: "Kind"
+        case .date: "Date"
+        case .size: "Size"
+        }
+    }
+}
+
+extension FileSort {
+    /// The current key's order, under its name in the menu.
+    var directionTitle: String {
+        switch key {
+        case .name, .kind: ascending ? "A to Z" : "Z to A"
+        case .date: ascending ? "Oldest first" : "Newest first"
+        case .size: ascending ? "Smallest first" : "Largest first"
+        }
+    }
+}
+
+/// A folder's items (or Recent's, or a kind's), as a list or a grid of icons (the ⋯ menu's View
+/// as), with everything you can do to them:
 /// - tap opens (folders and archives push, other files open in Quick Look);
-/// - the chevron expands a folder inline;
+/// - in the list, the chevron expands a folder inline;
 /// - long-press opens the Files-style menu (`FileMenu`), for one item or the selection;
-/// - two-finger drag, Select in the + menu, or Select in the header start selecting; the
-///   selection toolbar (`SelectionToolbar`) then takes the tab bar's place;
+/// - two-finger drag (list) or Select in the ⋯ menu start selecting; the selection toolbar
+///   (`SelectionToolbar`) then takes the tab bar's place;
 /// - Move (menu or toolbar) opens the system's move sheet, which can also move files out of
 ///   the app's folder;
-/// - swipe left to delete. Every delete is immediate (`FolderModel.delete`), as in Files. In
-///   Recent the swipe also has Remove (from the list only), the full swipe.
+/// - swipe left to delete (list). Every delete is immediate (`FolderModel.delete`), as in
+///   Files. In Recent the swipe also has Remove (from the list only), the full swipe.
 public struct FolderContent: View {
     @Bindable var model: FolderModel
     /// Chevrons that expand folders inline (tapping a folder pushes it).
@@ -124,46 +182,64 @@ public struct FolderContent: View {
     }
 
     private var folderURL: URL { model.folder ?? library.root }
-    /// Where Compress puts archives: this folder, or in Recent the selection's own folder.
-    private var compressFolder: URL? { model.listsRecent ? nil : folderURL }
+    /// Where Compress puts archives: this folder, or in Recent and kinds the selection's own
+    /// folder.
+    private var compressFolder: URL? {
+        if case .folder = model.source { return folderURL }
+        return nil
+    }
     @Environment(\.fontTheme) private var fonts
 
-    /// What the list depends on, beyond the model: files changing, and Recent's entries.
+    /// What the list depends on, beyond the model: files changing, Recent's entries, the order.
     private struct ReloadKey: Hashable {
         var changeCount: Int
-        var folder: URL?
+        var source: FolderModel.Source
         var recent: [RecentEntry]
+        var sort: FileSort
     }
     private var service: ArchiveService { ArchiveService(settings: settings.routing) }
 
     public var body: some View {
-        list
+        content
             .overlay {
                 if model.rows.isEmpty {
-                    if model.listsRecent {
+                    switch model.source {
+                    case .recent:
                         ContentUnavailableView {
                             Label("Nothing Yet", systemImage: "clock")
                         } description: {
                             Text("Archives you open, create or extract show up here.")
                         }
-                    } else {
+                    case .kind(let kind):
+                        ContentUnavailableView {
+                            Label("No \(kind.title)", systemImage: "magnifyingglass")
+                        } description: {
+                            Text("Nothing in Zeig! is of this kind yet.")
+                        }
+                    case .tag(let name):
+                        ContentUnavailableView {
+                            Label("Nothing Tagged “\(name)”", systemImage: "tag")
+                        } description: {
+                            Text("Long-press a file and choose Tags… to tag it.")
+                        }
+                    case .folder:
                         ContentUnavailableView {
                             Label("No Files", systemImage: "folder")
                         } description: {
-                            Text("Import files with +, or add them in the Files app under On My iPhone › Zeig!.")
+                            Text("Import files from the ⋯ menu, or add them in the Files app under On My iPhone › Zeig!.")
                         }
                     }
                 }
             }
             .task(id: ReloadKey(
-                changeCount: library.changeCount, folder: model.folder,
-                recent: model.listsRecent ? recent.entries : []
+                changeCount: library.changeCount, source: model.source,
+                recent: model.listsRecent ? recent.entries : [], sort: settings.fileSort
             )) {
-                model.reload(library, recent: recent)
+                model.reload(library, recent: recent, sort: settings.fileSort)
             }
             .onChange(of: scenePhase) { _, phase in
                 // Files may have been added in the Files app meanwhile.
-                if phase == .active { model.reload(library, recent: recent) }
+                if phase == .active { model.reload(library, recent: recent, sort: settings.fileSort) }
             }
             .fileImporter(isPresented: $model.isImporting, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                 importFiles(result)
@@ -173,6 +249,63 @@ public struct FolderContent: View {
                 Button("Cancel", role: .cancel) { newName = "" }
                 Button("Create") { createFolder() }
             }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch settings.fileViewStyle {
+        case .list: list
+        case .icons: grid
+        }
+    }
+
+    /// The icon view: a grid of large thumbnails with the name and size or date under each.
+    /// No chevrons (folders push) and no swipes; long-press for the menu, Select to select.
+    private var grid: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100, maximum: 140), spacing: 12, alignment: .top)], spacing: 20) {
+                ForEach(model.sections, id: \.title) { section in
+                    Section {
+                        ForEach(section.rows.filter { $0.depth == 0 }) { row in
+                            FileTile(item: row.item, detail: row.detail, selection: model.isSelecting ? model.selection.contains(row.id) : nil, rename: renameAction(for: row.item))
+                                .onTapGesture { tap(row.item) }
+                                .contextMenu {
+                                    FileMenu(items: menuItems(for: row.item), model: model, folder: compressFolder, service: service)
+                                }
+                        }
+                    } header: {
+                        if let title = section.title {
+                            Text(title)
+                                .font(fonts.font(.indicator, .subheadline))
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+        }
+        .fileActions(model: model, folder: compressFolder)
+    }
+
+    private func tap(_ item: FileItem) {
+        if model.isSelecting {
+            if model.selection.contains(item.id) { model.selection.remove(item.id) } else { model.selection.insert(item.id) }
+        } else {
+            model.open(item)
+        }
+    }
+
+    /// While `item` is being renamed: what its field calls when editing ends.
+    private func renameAction(for item: FileItem) -> ((String?) -> Void)? {
+        guard model.renaming?.id == item.id else { return nil }
+        return { name in model.finishRename(item, to: name, library: library, recent: recent) }
+    }
+
+    /// Long-pressing a selected item acts on the whole selection, as in the list.
+    private func menuItems(for item: FileItem) -> [FileItem] {
+        model.isSelecting && model.selection.contains(item.id) ? model.selectedItems : [item]
     }
 
     private var list: some View {
@@ -216,11 +349,12 @@ public struct FolderContent: View {
                     ? (model.expanded.contains(row.id), {
                         // Animated so the children slide in and out under the folder, as in Files.
                         withAnimation(.snappy(duration: 0.3)) {
-                            model.toggleExpanded(row.item, library: library, recent: recent)
+                            model.toggleExpanded(row.item, library: library, recent: recent, sort: settings.fileSort)
                         }
                     })
                     : nil,
-                reservesDisclosureColumn: showsDisclosure
+                reservesDisclosureColumn: showsDisclosure,
+                rename: renameAction(for: row.item)
             )
             .tag(row.id)
             .swipeActions {
@@ -275,7 +409,8 @@ private struct FileActions: ViewModifier {
     let folder: URL?
     @Environment(FileLibrary.self) private var library
     @Environment(RecentStore.self) private var recent
-    @State private var newName = ""
+    @Environment(LibraryNavigator.self) private var navigator
+    @Environment(AudioPlayer.self) private var player
 
     func body(content: Content) -> some View {
         content
@@ -295,43 +430,35 @@ private struct FileActions: ViewModifier {
                 PackSheet(sources: sources) { model.isSelecting = false }
             }
             .sheet(item: $model.infoItem) { FileInfoSheet(item: $0) }
-            // Starts from the current name, like Files.
-            .onChange(of: model.renaming) { _, item in newName = item?.name ?? "" }
-            .alert("Rename", isPresented: Binding(get: { model.renaming != nil }, set: { if !$0 { model.renaming = nil } })) {
-                TextField("Name", text: $newName)
-                Button("Cancel", role: .cancel) { model.renaming = nil }
-                Button("Rename") { rename() }
+            .sheet(isPresented: Binding(get: { model.tagging != nil }, set: { if !$0 { model.tagging = nil } })) {
+                TagSheet(urls: model.tagging?.map(\.url) ?? []) {
+                    model.tagging = nil
+                    model.isSelecting = false
+                }
             }
             .alert("Extracted", isPresented: Binding(get: { model.actions.extracted != nil }, set: { if !$0 { model.actions.extracted = nil } })) {
                 Button("Show Folder") {
-                    if let folder = model.actions.extracted { model.pushed = .extracted(folder, listedIn: listedFolder) }
+                    if let folder = model.actions.extracted { navigator.showFolder(folder) }
                     model.actions.extracted = nil
                 }
                 Button("OK", role: .cancel) {}
             } message: {
                 Text("The files are in “\(model.actions.extracted?.lastPathComponent ?? "")”.")
             }
-            .navigationDestination(item: $model.pushed) { route in
-                LibraryDestination(route, listedIn: listedFolder) { model.pushed = $0 }
+            // The model asks for a push; the stack's navigator does it (and keeps the history).
+            .onChange(of: model.pushed) { _, route in
+                guard let route else { return }
+                model.pushed = nil
+                navigator.push(route)
             }
-            .quickLookPreview($model.previewURL)
+            .onChange(of: model.playing) { _, queue in
+                guard let queue else { return }
+                model.playing = nil
+                player.play(queue)
+            }
+            .filePreview($model.previewURL)
+            .onChange(of: model.previewURL) { _, url in if url != nil { player.notePreview() } }
             .archiveActions(model.actions)
-    }
-
-    /// The folder this list shows; `nil` for Recent.
-    private var listedFolder: URL? { model.listsRecent ? nil : (model.folder ?? library.root) }
-
-    private func rename() {
-        guard let item = model.renaming else { return }
-        model.renaming = nil
-        do {
-            let renamed = try library.rename(item.url, to: newName)
-            let newPath = library.relativePath(of: renamed)
-            recent.move(item.relativePath, to: newPath)
-            if item.isDirectory { model.folderMoved(from: item.relativePath, to: newPath) }
-        } catch {
-            model.actions.alert = AlertContent(title: "Can't rename", message: error.localizedDescription)
-        }
     }
 
     /// After the system move sheet: keep Recent pointing at the files, or drop the ones that
@@ -407,17 +534,22 @@ public struct FileRow: View {
     /// Keep the chevron's column for every row, so file icons line up with folder icons, as in
     /// Files. Lists without chevrons (Search) leave it out.
     var reservesDisclosureColumn: Bool
+    /// Set while the name is edited in place: the row shows a field instead of the name, and
+    /// this gets the new name (`nil` to keep the old one) when editing ends.
+    var rename: ((String?) -> Void)?
     @Environment(\.fontTheme) private var fonts
 
     public init(
         item: FileItem, detail: String? = nil, depth: Int = 0,
-        disclosure: (Bool, () -> Void)? = nil, reservesDisclosureColumn: Bool = false
+        disclosure: (Bool, () -> Void)? = nil, reservesDisclosureColumn: Bool = false,
+        rename: ((String?) -> Void)? = nil
     ) {
         self.item = item
         self.detail = detail
         self.depth = depth
         self.disclosure = disclosure
         self.reservesDisclosureColumn = reservesDisclosureColumn
+        self.rename = rename
     }
 
     public var body: some View {
@@ -438,14 +570,26 @@ public struct FileRow: View {
                 Color.clear.frame(width: 22)
             }
             FileThumbnail(url: item.url, isDirectory: item.isDirectory, format: item.format, modified: item.modified)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.name)
-                    .font(fonts.font(.fileName))
-                    .lineLimit(2)
-                Text(detail ?? defaultDetail)
-                    .font(fonts.font(.subtitle))
-                    .foregroundStyle(.secondary)
+            Group {
+                if let rename {
+                    RenameField(name: item.name, isDirectory: item.isDirectory, finish: rename)
+                        .font(fonts.font(.fileName))
+                } else {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(item.name)
+                                .font(fonts.font(.fileName))
+                                .lineLimit(2)
+                            TagDots(tags: item.tags)
+                        }
+                        Text(detail ?? defaultDetail)
+                            .font(fonts.font(.subtitle))
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
+            // The icon's own label is text too: keep the separator under the name.
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             Spacer(minLength: 0)
         }
         .padding(.leading, CGFloat(depth) * 24)
@@ -456,5 +600,123 @@ public struct FileRow: View {
     private var defaultDetail: String {
         let date = item.modified.formatted(date: .abbreviated, time: .shortened)
         return item.isDirectory ? date : "\(item.size.formattedByteCount) · \(date)"
+    }
+}
+
+/// One item in the icon view: a large thumbnail (or tile), the name in up to two lines, and
+/// the size or date. While selecting, a check circle in the thumbnail's corner.
+struct FileTile: View {
+    let item: FileItem
+    var detail: String?
+    /// Selected or not while selecting; `nil` when not selecting.
+    var selection: Bool?
+    /// Set while the name is edited in place (see `FileRow.rename`).
+    var rename: ((String?) -> Void)?
+    @Environment(\.fontTheme) private var fonts
+
+    static let thumbnailSize: CGFloat = 72
+
+    var body: some View {
+        VStack(spacing: 6) {
+            FileThumbnail(url: item.url, isDirectory: item.isDirectory, format: item.format, modified: item.modified, size: Self.thumbnailSize)
+                .overlay(alignment: .bottomTrailing) {
+                    if let selection {
+                        Image(systemName: selection ? "checkmark.circle.fill" : "circle")
+                            .font(.title3)
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(selection ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary), selection ? AnyShapeStyle(.tint) : AnyShapeStyle(.background))
+                            .background(Circle().fill(.background).padding(2))
+                            .offset(x: 6, y: 6)
+                    }
+                }
+                .frame(height: Self.thumbnailSize + 4)
+            if let rename {
+                RenameField(name: item.name, isDirectory: item.isDirectory, finish: rename)
+                    .font(fonts.font(.fileName, .footnote))
+                    .multilineTextAlignment(.center)
+            } else {
+                Text(item.name)
+                    .font(fonts.font(.fileName, .footnote))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+            }
+            TagDots(tags: item.tags)
+            Text(detail ?? shortDetail)
+                .font(fonts.font(.subtitle, .caption2))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .top)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selection == true ? .isSelected : [])
+    }
+
+    /// Size for files, the date for folders, as Files shows under icons.
+    private var shortDetail: String {
+        item.isDirectory ? item.modified.formatted(date: .abbreviated, time: .omitted) : item.size.formattedByteCount
+    }
+}
+
+/// Renaming in place, like Files: the name in a field with the keyboard up, the part before the
+/// extension selected, and × to clear it. Return renames, and so does leaving the field; an
+/// empty or unchanged name keeps the old one.
+struct RenameField: View {
+    let name: String
+    let isDirectory: Bool
+    let finish: (String?) -> Void
+    @State private var text: String
+    @State private var selection: TextSelection?
+    @State private var finished = false
+    @FocusState private var focused: Bool
+
+    init(name: String, isDirectory: Bool, finish: @escaping (String?) -> Void) {
+        self.name = name
+        self.isDirectory = isDirectory
+        self.finish = finish
+        _text = State(initialValue: name)
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            TextField("Name", text: $text, selection: $selection)
+                .focused($focused)
+                .submitLabel(.done)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
+                .onSubmit(done)
+            if !text.isEmpty {
+                Button("Clear", systemImage: "xmark.circle.fill") { text = "" }
+                    .labelStyle(.iconOnly)
+                    .foregroundStyle(.secondary)
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Clear name")
+            }
+        }
+        .task {
+            focused = true
+            // After the field has focus, which would otherwise put the cursor at the end.
+            try? await Task.sleep(for: .milliseconds(100))
+            selection = TextSelection(range: text.startIndex..<text.index(text.startIndex, offsetBy: selectedLength))
+        }
+        .onChange(of: focused) { _, isFocused in
+            if !isFocused { done() }
+        }
+    }
+
+    /// The name without its extension, as Files selects it; a folder's whole name.
+    private var selectedLength: Int {
+        guard text == name else { return text.count }
+        let base = (name as NSString).deletingPathExtension
+        return isDirectory || base.isEmpty ? name.count : base.count
+    }
+
+    private func done() {
+        guard !finished else { return }
+        finished = true
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        finish(trimmed.isEmpty || trimmed == name ? nil : trimmed)
     }
 }

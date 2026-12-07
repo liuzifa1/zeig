@@ -33,7 +33,8 @@ public struct FormatGuideView: View {
     }
 }
 
-/// One topic's full explanation.
+/// One topic's full explanation: its paragraphs, or for a topic with sections, a grouped list
+/// with the summary first and a titled section (with its symbol) for each part.
 public struct GuideTopicView: View {
     let topic: GuideTopic
     @Environment(\.fontTheme) private var fonts
@@ -43,6 +44,43 @@ public struct GuideTopicView: View {
     }
 
     public var body: some View {
+        if topic.sections.isEmpty {
+            paragraphs
+        } else {
+            sectioned
+        }
+    }
+
+    private var sectioned: some View {
+        List {
+            Section {
+                Text(topic.summary)
+                    .font(fonts.font(.guide, .headline, weight: .semibold))
+                    .padding(.vertical, 4)
+            }
+            ForEach(topic.sections, id: \.self) { section in
+                Section {
+                    Text(section.text)
+                        .font(fonts.font(.guide, .body))
+                        .padding(.vertical, 2)
+                } header: {
+                    Label(section.title, systemImage: section.symbol)
+                        .font(fonts.font(.indicator, .subheadline))
+                }
+            }
+            if let footnote = topic.footnote {
+                Section {
+                    Text(footnote)
+                        .font(fonts.font(.guide, .footnote))
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .navigationTitle(topic.title)
+        .inlineNavigationTitle()
+    }
+
+    private var paragraphs: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text(topic.summary)
@@ -50,6 +88,10 @@ public struct GuideTopicView: View {
                 ForEach(topic.body, id: \.self) { paragraph in
                     Text(paragraph)
                         .font(fonts.font(.guide, .body))
+                }
+                if let demo = GuideDemo.forTopic(topic.id) {
+                    GuideDemoView(demo: demo)
+                        .padding(.top, 6)
                 }
             }
             .padding()

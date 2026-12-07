@@ -23,7 +23,7 @@ settings:
     DEVELOPMENT_TEAM: MBBPM3967F
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "0.3.1"
+    MARKETING_VERSION: "0.4.0"
     CURRENT_PROJECT_VERSION: "1"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     DEAD_CODE_STRIPPING: YES
@@ -43,6 +43,12 @@ targets:
       - path: App
         excludes:
           - README.md
+          - Samples
+      # The sample files a fresh install gets (FileLibrary.addSamples), as one folder in the
+      # bundle. Made by Samples/make-samples.sh.
+      - path: App/Samples
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: ZeigKit
         products:
@@ -81,10 +87,10 @@ targets:
         # works on them.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
-        # The developer console's picture-in-picture window (ConsolePictureInPicture): iOS
-        # only allows PiP for apps with this mode. Zeig plays no audio and doesn't run in the
-        # background otherwise.
-        UIBackgroundModes: [audio]
+        # The audio player keeps playing a folder's songs in the background (AudioPlayer).
+        # The developer console's picture in picture needs the same mode.
+        UIBackgroundModes:
+          - audio
         # "Open in Zeig" / share sheet for archives.
         CFBundleDocumentTypes:
           - CFBundleTypeName: Archive

@@ -28,7 +28,8 @@ import ZeigCore
 ///    (the app opens the full console).
 ///
 /// PiP needs the audio session's playback category (mixing with other audio, so music keeps
-/// playing) and the `audio` background mode in Info.plist. Starting it must follow a tap.
+/// playing) and the `audio` background mode in Info.plist, which the app declares for its
+/// audio player (`AudioPlayer`). Starting it must follow a tap.
 @MainActor
 @Observable
 public final class ConsolePictureInPicture: NSObject {
@@ -38,7 +39,15 @@ public final class ConsolePictureInPicture: NSObject {
     /// The user tapped the window's "back to app" button.
     @ObservationIgnored public var onRestore: (@MainActor () -> Void)?
 
-    public static var isSupported: Bool { AVPictureInPictureController.isPictureInPictureSupported() }
+    /// The device can do PiP and the app declares the `audio` background mode (for its audio
+    /// player; iOS allows PiP to no app without it).
+    public static var isSupported: Bool {
+        AVPictureInPictureController.isPictureInPictureSupported() && hasBackgroundAudio
+    }
+
+    private static var hasBackgroundAudio: Bool {
+        (Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String])?.contains("audio") == true
+    }
 
     /// How long iOS gets to show or close the window before it counts as not happening.
     private static let patience: Duration = .seconds(2)
@@ -58,10 +67,14 @@ public final class ConsolePictureInPicture: NSObject {
         if controller != nil, layerView?.window != nil { return }
         discardController()
         guard let window = Self.keyWindow else { return }
-        do {
-            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: [.mixWithOthers])
-        } catch {
-            ZeigLog.warning("console", "audio session: \(error.localizedDescription)")
+        // Mixable, so other apps' music keeps playing. Not while Zeig!'s own player plays: it
+        // needs a session of its own for the Lock Screen's controls, which PiP works with too.
+        if !AudioPlayer.shared.isActive {
+            do {
+                try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: [.mixWithOthers])
+            } catch {
+                ZeigLog.warning("console", "audio session: \(error.localizedDescription)")
+            }
         }
         let view = DisplayLayerView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
         view.isUserInteractionEnabled = false
@@ -175,7 +188,10 @@ public final class ConsolePictureInPicture: NSObject {
         renderTask?.cancel()
         renderTask = nil
         if state.failed { ZeigLog.error("console", "picture in picture didn't start") }
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        // Deactivating would stop Zeig!'s own player.
+        if !AudioPlayer.shared.isActive {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 
     private func discardController() {

@@ -1,4 +1,3 @@
-import QuickLook
 import SwiftUI
 import ZeigBackends
 import ZeigCore
@@ -42,36 +41,35 @@ final class ArchiveModel {
         let format = listing.format?.displayName ?? "Archive"
         return "\(format) · \(count) · \(size.formattedByteCount)"
     }
+
+    /// Extracts `entries` (everything when `nil`) next to the archive, for a long-press.
+    func extract(_ entries: [ArchiveEntry]?, service: ArchiveService, library: FileLibrary, recent: RecentStore) async {
+        await actions.extract(
+            url, listing: listing, entries: entries, password: password,
+            service: service, library: library, recent: recent
+        )
+    }
 }
 
-/// A folder inside an opened archive, pushed when you tap one.
-struct ArchiveFolderRoute: Hashable {
-    let archive: URL
-    let path: String
-}
-
-/// An archive's contents: browse its folders, preview a file (tap), extract one item
-/// (long-press), or extract everything into a new folder next to the archive (`ExtractAllButton`).
-public struct ArchiveView: View {
-    @State private var model: ArchiveModel
+/// An archive's contents: browse its folders (each a `LibraryRoute.archiveFolder`), preview a
+/// file (tap), extract one item (long-press), or extract everything into a new folder next to
+/// the archive (`ExtractAllButton`). The model comes from the stack's navigator, which shares
+/// it with the archive's folder screens.
+struct ArchiveView: View {
+    let model: ArchiveModel
     @Environment(AppSettings.self) private var settings
     @Environment(FileLibrary.self) private var library
     @Environment(RecentStore.self) private var recent
-    /// Open Extracted without a list that pushed this screen: shown on top instead.
-    @State private var openedFolder: URL?
+    @Environment(LibraryNavigator.self) private var navigator
     @State private var showsInfo = false
-    @Environment(\.openExtracted) private var openExtracted
-
-    public init(url: URL) {
-        _model = State(initialValue: ArchiveModel(url: url))
-    }
 
     private var service: ArchiveService { ArchiveService(settings: settings.routing) }
 
-    public var body: some View {
+    var body: some View {
         ArchiveFolderList(model: model, path: "")
-            .navigationTitle(model.url.lastPathComponent)
-            .inlineNavigationTitle()
+            .libraryTopBar(title: model.url.lastPathComponent) {
+                ArchiveMenu(model: model, showsInfo: $showsInfo)
+            }
             .pinnedTopBar {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -79,7 +77,6 @@ public struct ArchiveView: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
-                        if model.listing?.backend == .rars { ExperimentalBadge() }
                     }
                     Spacer()
                     ExtractAllButton(actions: model.extractAll, isEnabled: model.listing != nil) {
@@ -91,34 +88,6 @@ public struct ArchiveView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 4)
                 .padding(.bottom, 10)
-            }
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Button("Test Archive", systemImage: "checkmark.seal") {
-                            guard let listing = model.listing else { return }
-                            Task { await model.actions.test(listing, password: model.password, service: service) }
-                        }
-                        ShareLink(item: model.url)
-                        Button("Info", systemImage: "info.circle") { showsInfo = true }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                    }
-                    .accessibilityLabel("More")
-                    .disabled(model.listing == nil)
-                }
-            }
-            .navigationDestination(for: ArchiveFolderRoute.self) { route in
-                ArchiveFolderList(model: model, path: route.path)
-                    .navigationTitle(route.path.split(separator: "/").last.map(String.init) ?? "")
-                    .inlineNavigationTitle()
-                    .softTopScrollEdge()
-                    // The root's overlay is hidden under a pushed folder; its alerts still show.
-                    .overlay { OperationOverlay(model.actions.operation) }
-                    .animation(.default, value: model.actions.operation.isRunning)
-            }
-            .navigationDestination(item: $openedFolder) {
-                FolderView(folder: $0.deletingLastPathComponent(), showing: $0)
             }
             .alert("Extracted", isPresented: Binding(get: { model.actions.extracted != nil }, set: { if !$0 { model.actions.extracted = nil } })) {
                 Button("Show Folder") {
@@ -138,12 +107,14 @@ public struct ArchiveView: View {
                 await model.load(service: service)
                 if model.listing != nil { recent.record(library.relativePath(of: model.url), .opened) }
             }
-            .environment(\.extractArchiveItems, ExtractItemsAction { entries in await extract(entries) })
+            .environment(\.extractArchiveItems, ExtractItemsAction { entries in
+                await model.extract(entries, service: service, library: library, recent: recent)
+            })
     }
 
     /// Shows an extracted folder in this screen's place, with the folder it's in under it.
     private func open(extracted folder: URL) {
-        if let openExtracted { openExtracted(folder) } else { openedFolder = folder }
+        navigator.showFolder(folder, replacingArchive: model.url)
     }
 
     private func extractAll() async {
@@ -153,12 +124,51 @@ public struct ArchiveView: View {
             service: service, library: library, recent: recent
         )
     }
+}
 
-    private func extract(_ entries: [ArchiveEntry]?) async {
-        await model.actions.extract(
-            model.url, listing: model.listing, entries: entries, password: model.password,
-            service: service, library: library, recent: recent
-        )
+/// A folder inside an opened archive (`LibraryRoute.archiveFolder`). The archive's own screen,
+/// under it in the stack, shows the alerts; this one shows the progress.
+struct ArchiveFolderScreen: View {
+    let model: ArchiveModel
+    let path: String
+    @Environment(AppSettings.self) private var settings
+    @Environment(FileLibrary.self) private var library
+    @Environment(RecentStore.self) private var recent
+    @State private var showsInfo = false
+
+    var body: some View {
+        ArchiveFolderList(model: model, path: path)
+            .libraryTopBar(title: path.split(separator: "/").last.map(String.init) ?? path) {
+                ArchiveMenu(model: model, showsInfo: $showsInfo)
+            }
+            .overlay { OperationOverlay(model.actions.operation) }
+            .animation(.default, value: model.actions.operation.isRunning)
+            .sheet(isPresented: $showsInfo) {
+                if let listing = model.listing { ArchiveInfoView(listing: listing) }
+            }
+            .environment(\.extractArchiveItems, ExtractItemsAction { entries in
+                await model.extract(entries, service: ArchiveService(settings: settings.routing), library: library, recent: recent)
+            })
+    }
+}
+
+/// An archive screen's ⋯ menu: test it, share it, its info. The top bar adds Settings after.
+private struct ArchiveMenu: View {
+    let model: ArchiveModel
+    @Binding var showsInfo: Bool
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        Section {
+            Button("Test Archive", systemImage: "checkmark.seal") {
+                guard let listing = model.listing else { return }
+                Task { await model.actions.test(listing, password: model.password, service: ArchiveService(settings: settings.routing)) }
+            }
+            .disabled(model.listing == nil)
+            ShareLink(item: model.url)
+            Button("Info", systemImage: "info.circle") { showsInfo = true }
+                .disabled(model.listing == nil)
+        }
     }
 }
 
@@ -265,12 +275,14 @@ private struct ArchiveFolderList: View {
     @State private var previewURL: URL?
     @State private var previewFolder: URL?
     @Environment(\.fontTheme) private var fonts
+    @Environment(AudioPlayer.self) private var player
+    @Environment(\.libraryLayout) private var layout
 
     var body: some View {
         List(model.tree.children(of: path)) { node in
             Group {
                 if node.isDirectory {
-                    NavigationLink(value: ArchiveFolderRoute(archive: model.url, path: node.path)) { row(node) }
+                    NavigationLink(value: LibraryRoute.archiveFolder(model.url, path: node.path)) { row(node) }
                 } else {
                     Button { Task { await preview(node) } } label: { row(node) }
                         .buttonStyle(.plain)
@@ -281,6 +293,7 @@ private struct ArchiveFolderList: View {
                     Task { await extractItems(model.tree.entries(for: node)) }
                 }
             }
+            .pinnedListRowMargin(besideSidebar: layout == .split)
         }
         .listStyle(.plain)
         .overlay {
@@ -292,8 +305,9 @@ private struct ArchiveFolderList: View {
                 ContentUnavailableView("Empty", systemImage: "doc.zipper")
             }
         }
-        .quickLookPreview($previewURL)
+        .filePreview($previewURL)
         .onChange(of: previewURL) { _, url in
+            if url != nil { player.notePreview() }
             // The preview's copy is temporary; remove it when the preview closes.
             if url == nil, let folder = previewFolder {
                 try? FileManager.default.removeItem(at: folder)
@@ -309,6 +323,8 @@ private struct ArchiveFolderList: View {
                 Text(node.name).font(fonts.font(.fileName)).lineLimit(2)
                 Text(detail(node)).font(fonts.font(.subtitle)).foregroundStyle(.secondary)
             }
+            // The icon's own label is text too: keep the separator under the name.
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             Spacer(minLength: 0)
             if node.entry?.isEncrypted == true {
                 Image(systemName: "lock.fill").foregroundStyle(.secondary).accessibilityLabel("Encrypted")
@@ -323,7 +339,8 @@ private struct ArchiveFolderList: View {
         return parts.joined(separator: " · ")
     }
 
-    /// Extracts one file to a temporary folder and opens it in Quick Look, asking for the
+    /// Extracts one file to a temporary folder and opens it (audio in the player, which keeps
+    /// the copy until it moves on; anything else in the preview sheet), asking for the
     /// password first if the entry is encrypted. Shows progress with Cancel: the file may be
     /// huge, and solid archives decompress everything before it too.
     private func preview(_ node: ArchiveTree.Node) async {
@@ -341,8 +358,13 @@ private struct ArchiveFolderList: View {
                 return
             }
             model.password = result.password
-            previewFolder = folder
-            previewURL = folder.appendingPathComponent(node.path)
+            let file = folder.appendingPathComponent(node.path)
+            if AudioPlayer.canPlay(file), let queue = PlayQueue([file], startingAt: file, isPlayable: { _ in true }) {
+                player.play(queue, from: model.url.lastPathComponent, temporaryFolder: folder)
+            } else {
+                previewFolder = folder
+                previewURL = file
+            }
         } catch .cancelled {
             try? FileManager.default.removeItem(at: folder)
         } catch {
@@ -427,15 +449,12 @@ private struct ArchiveInfoView: View {
                 }
 
                 Section {
-                    HStack {
-                        LabeledContent("Opened with", value: listing.backend.displayName)
-                        if listing.backend == .rars { ExperimentalBadge() }
-                    }
+                    LabeledContent("Opened with", value: listing.backend.displayName)
                 } footer: {
                     if listing.usedFallback {
                         Text("The usual engine for this format couldn't open the file, so \(listing.backend.displayName) did.")
                     } else if listing.backend == .rars {
-                        Text("You chose to open RAR archives with the experimental rars engine in Settings.")
+                        Text("Opened with rars, as set in Settings › Developer.")
                     }
                 }
             }

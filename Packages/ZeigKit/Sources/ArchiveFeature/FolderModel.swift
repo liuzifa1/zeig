@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import ZeigCore
+import ZeigDesign
 import ZeigStore
 
 /// One row of a folder list: an item, indented by how deep it sits under expanded folders.
@@ -26,19 +27,29 @@ public struct FolderRow: Identifiable, Hashable {
 /// (Browse's header, a pushed folder's toolbar).
 ///
 /// Like the Files app:
-/// - **Tapping a folder pushes it** (`pushed`), in every tab.
+/// - **Tapping a folder pushes it** (`pushed`, which the screen hands to its navigator).
 /// - **Inline expansion**: a folder's chevron shows its contents indented under it (`expanded`).
-/// - **What it lists**: a folder of the library, or the Recent list (`listsRecent`), grouped by
-///   day. Both get the same menus, swipes and selection toolbar.
+/// - **What it lists** (`source`): a folder of the library, the Recent list (grouped by day), or
+///   every file of a kind (Browse's Kinds). All get the same menus, swipes and selection toolbar.
+/// - **Order**: folders and kinds follow the ⋯ menu's sort; Recent stays newest first.
 /// - **Selection**: `isSelecting` mirrors the list's edit mode, so the + menu, the header's
 ///   Select button and the list's two-finger drag all enter the same mode.
 @MainActor
 @Observable
 public final class FolderModel {
-    /// The folder shown; `nil` is the library root. For Recent, where new and imported files go.
-    public let folder: URL?
-    /// Lists the Recent entries (newest first, by day) instead of the folder's items.
-    public let listsRecent: Bool
+    /// What a folder screen lists.
+    public enum Source: Hashable {
+        /// A folder of the library; `nil` is its top.
+        case folder(URL?)
+        /// The Recent entries, newest first, by day.
+        case recent
+        /// Every item of a kind, from anywhere in the library.
+        case kind(FileKind)
+        /// Every item with a tag, by its name.
+        case tag(String)
+    }
+
+    public let source: Source
     public private(set) var rows: [FolderRow] = []
     /// Relative paths of folders shown expanded inline.
     public var expanded: Set<String> = []
@@ -54,6 +65,7 @@ public final class FolderModel {
     public var isConfirmingClear = false
     public var isCreatingFolder = false
     public var packSources: PackSources?
+    /// The item whose name is being edited in place (its row or tile shows a field).
     public var renaming: FileItem?
     /// What the system's move sheet is moving. Separate from `isShowingMoveSheet` because
     /// SwiftUI turns the sheet's flag off before the completion handler runs, and the handler
@@ -63,7 +75,11 @@ public final class FolderModel {
     }
     public var isShowingMoveSheet = false
     public var infoItem: FileItem?
+    /// The items the tag sheet is open for.
+    public var tagging: [FileItem]?
     public var previewURL: URL?
+    /// Audio to play, for the list to hand to the player (like `pushed`).
+    public var playing: PlayQueue?
     /// A screen to push: a folder or an archive.
     public var pushed: LibraryRoute?
     public let actions = ArchiveActions()
@@ -85,32 +101,51 @@ public final class FolderModel {
         }
     }
 
-    /// A folder of the library; `nil` for the top.
-    public convenience init(folder: URL?) {
-        self.init(folder: folder, listsRecent: false)
+    public init(_ source: Source) {
+        self.source = source
     }
 
-    /// The Recent tab's list.
-    public static func recent() -> FolderModel {
-        FolderModel(folder: nil, listsRecent: true)
+    /// The folder shown, when it is one (`nil` for its top). Also where new folders and
+    /// imported files go: the top of the library for Recent and kinds.
+    public var folder: URL? {
+        if case .folder(let url) = source { return url }
+        return nil
     }
 
-    private init(folder: URL?, listsRecent: Bool) {
-        self.folder = folder
-        self.listsRecent = listsRecent
+    public var listsRecent: Bool { source == .recent }
+
+    public var kind: FileKind? {
+        if case .kind(let kind) = source { return kind }
+        return nil
     }
+
+    /// Whether the ⋯ menu's sort applies (not to Recent, which is by day).
+    public var isSortable: Bool { !listsRecent }
 
     // MARK: Navigation
 
-    /// Tap: folders and archives push, other files open in Quick Look.
+    /// Tap: folders and archives push, audio plays (with the list's other audio after it),
+    /// other files open in Quick Look.
     public func open(_ item: FileItem) {
         if item.isDirectory {
             open(folder: item.url)
         } else if item.isArchive {
             pushed = .archive(item.url)
+        } else if AudioPlayer.canPlay(item.url) {
+            play(from: item)
         } else {
             previewURL = item.url
         }
+    }
+
+    /// The audio files in the list, in the order it shows them.
+    public var audioFiles: [URL] {
+        rows.map(\.item).filter { !$0.isDirectory && AudioPlayer.canPlay($0.url) }.map(\.url)
+    }
+
+    /// Plays the list's audio from `item` on.
+    public func play(from item: FileItem) {
+        playing = PlayQueue(audioFiles, startingAt: item.url, isPlayable: AudioPlayer.canPlay)
     }
 
     public func open(folder: URL) {
@@ -119,8 +154,9 @@ public final class FolderModel {
 
     // MARK: Contents
 
-    /// Lists the folder (or Recent) again, with the expanded folders' contents under them.
-    public func reload(_ library: FileLibrary, recent: RecentStore, now: Date = .now) {
+    /// Lists the folder (or Recent, or the kind) again, with the expanded folders' contents
+    /// under them, in `sort`'s order (except Recent).
+    public func reload(_ library: FileLibrary, recent: RecentStore, sort: FileSort = FileSort(), now: Date = .now) {
         // Forget expansions of folders that are gone.
         expanded = expanded.filter { library.item(atRelativePath: $0) != nil }
         var rows: [FolderRow] = []
@@ -131,17 +167,26 @@ public final class FolderModel {
             guard shown.insert(item.id).inserted else { return }
             rows.append(FolderRow(item: item, depth: depth, detail: detail, section: section))
             if item.isDirectory, expanded.contains(item.id) {
-                for child in library.contents(of: item.url) { add(child, depth: depth + 1, section: section) }
+                for child in sort.sorted(library.contents(of: item.url)) { add(child, depth: depth + 1, section: section) }
             }
         }
-        if listsRecent {
+        switch source {
+        case .recent:
             for entry in recent.entries {
                 guard let item = library.item(atRelativePath: entry.relativePath) else { continue }
                 let when = entry.date.formatted(.relative(presentation: .named, unitsStyle: .wide))
                 add(item, depth: 0, detail: "\(entry.action.label) \(when)", section: RecentDay.title(for: entry.date, now: now))
             }
-        } else {
-            for item in library.contents(of: folder) { add(item, depth: 0) }
+        case .folder(let folder):
+            for item in sort.sorted(library.contents(of: folder)) { add(item, depth: 0) }
+        case .kind(let kind):
+            for item in sort.sorted(library.allItems().filter(kind.matches)) {
+                add(item, depth: 0, detail: Self.whereDetail(item))
+            }
+        case .tag(let name):
+            for item in sort.sorted(library.items(taggedWith: name)) {
+                add(item, depth: 0, detail: Self.whereDetail(item))
+            }
         }
         self.rows = rows
         selection.formIntersection(rows.map(\.id))
@@ -177,9 +222,32 @@ public final class FolderModel {
         })
     }
 
-    public func toggleExpanded(_ item: FileItem, library: FileLibrary, recent: RecentStore) {
+    public func toggleExpanded(_ item: FileItem, library: FileLibrary, recent: RecentStore, sort: FileSort) {
         if expanded.contains(item.id) { expanded.remove(item.id) } else { expanded.insert(item.id) }
-        reload(library, recent: recent)
+        reload(library, recent: recent, sort: sort)
+    }
+
+    /// A kind list's second line: where the item is, then its size ("In Photos · 2 MB").
+    static func whereDetail(_ item: FileItem) -> String {
+        let folder = (item.relativePath as NSString).deletingLastPathComponent
+        let place = folder.isEmpty ? "In Zeig!" : "In \(folder)"
+        return item.isDirectory ? place : "\(place) · \(item.size.formattedByteCount)"
+    }
+
+    /// Ends renaming `item` in place: `name` is the new name, `nil` keeps the old one. Recent
+    /// and expanded folders follow.
+    public func finishRename(_ item: FileItem, to name: String?, library: FileLibrary, recent: RecentStore) {
+        guard renaming?.id == item.id else { return }
+        renaming = nil
+        guard let name else { return }
+        do {
+            let renamed = try library.rename(item.url, to: name)
+            let newPath = library.relativePath(of: renamed)
+            recent.move(item.relativePath, to: newPath)
+            if item.isDirectory { folderMoved(from: item.relativePath, to: newPath) }
+        } catch {
+            actions.alert = AlertContent(title: "Can't rename", message: error.localizedDescription)
+        }
     }
 
     /// Deletes right away, from the long-press menu, a swipe or the selection toolbar. No
@@ -224,21 +292,23 @@ public final class FolderModel {
         selection = allSelected ? [] : Set(rows.map(\.id))
     }
 
-    /// "3 items · 12 MB" for headers.
+    /// The subtitle under the title: "3 items · 12 MB", or Recent's "12 files".
     public var summary: String {
         let items = topLevelItems
-        let size = items.filter { !$0.isDirectory }.reduce(UInt64(0)) { $0 + $1.size }
+        if listsRecent { return items.count == 1 ? "1 file" : "\(items.count) files" }
+        let size = items.filter { !$0.isDirectory }.reduce(UInt64(0)) { $0.addingSaturating($1.size) }
         let count = items.count == 1 ? "1 item" : "\(items.count) items"
-        return size > 0 ? "\(count) · \(ByteCountFormatter.string(fromByteCount: Int64(clamping: size), countStyle: .file))" : count
+        return size > 0 ? "\(count) · \(size.formattedByteCount)" : count
     }
 
-    /// "Browse" at the root, else the folder's name.
-    public var title: String { folder?.lastPathComponent ?? "Browse" }
-
-    /// "1 file", "12 files": Recent's header.
-    public var recentSummary: String {
-        let count = topLevelItems.count
-        return count == 1 ? "1 file" : "\(count) files"
+    /// The title: the folder's name ("Zeig!" at the top of the library), "Recent", or the kind.
+    public func title(libraryRoot: URL) -> String {
+        switch source {
+        case .folder(let url): LibraryRoute.folder(url ?? libraryRoot).title(libraryRoot: libraryRoot)
+        case .recent: "Recent"
+        case .kind(let kind): kind.title
+        case .tag(let name): name
+        }
     }
 }
 

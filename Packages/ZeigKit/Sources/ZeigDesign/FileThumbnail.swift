@@ -1,10 +1,11 @@
 import QuickLookThumbnailing
 import SwiftUI
+import UniformTypeIdentifiers
 import ZeigCore
 
-/// A file's icon in lists: a Quick Look thumbnail for images, PDFs, text and other files Quick
-/// Look can draw (like the Files app), and the `FileIcon` tile for folders, archives and
-/// anything without a thumbnail.
+/// A file's icon in lists: a Quick Look thumbnail for photos, videos and PDFs, where the picture
+/// says more than an icon, and the drawn `FileIcon` for everything else. Text and code get the
+/// icon too: their thumbnails are bright, nearly blank pages that clash with the gray icons.
 ///
 /// Thumbnails are made in the background and kept in memory (`ThumbnailCache`), keyed by path
 /// and modification date, so scrolling back doesn't redraw them.
@@ -13,20 +14,27 @@ public struct FileThumbnail: View {
     private let isDirectory: Bool
     private let format: ArchiveFormat?
     private let modified: Date
+    private let size: CGFloat
     @State private var image: CGImage?
     @Environment(\.displayScale) private var displayScale
 
-    public static let size: CGFloat = 36
+    /// The size in list rows, the same as `FileIcon`'s.
+    public static let rowSize: CGFloat = FileIcon.rowSize
 
-    public init(url: URL, isDirectory: Bool, format: ArchiveFormat?, modified: Date) {
+    /// `size`: `rowSize` in list rows, larger in the icon view.
+    public init(url: URL, isDirectory: Bool, format: ArchiveFormat?, modified: Date, size: CGFloat = FileThumbnail.rowSize) {
         self.url = url
         self.isDirectory = isDirectory
         self.format = format
         self.modified = modified
+        self.size = size
     }
 
-    /// Folders and archives keep Zeig's own tiles: their Quick Look thumbnails are generic.
-    private var wantsThumbnail: Bool { !isDirectory && format == nil }
+    /// Only pictures: folders' and archives' thumbnails are generic, text's nearly blank.
+    private var wantsThumbnail: Bool {
+        guard !isDirectory, format == nil, let type = UTType(filenameExtension: url.pathExtension) else { return false }
+        return type.conforms(to: .image) || type.conforms(to: .audiovisualContent) || type.conforms(to: .pdf)
+    }
 
     public var body: some View {
         Group {
@@ -34,17 +42,17 @@ public struct FileThumbnail: View {
                 Image(decorative: image, scale: displayScale)
                     .resizable()
                     .scaledToFit()
-                    .frame(width: Self.size, height: Self.size)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(.primary.opacity(0.1), lineWidth: 0.5))
+                    .frame(width: size, height: size)
+                    .clipShape(RoundedRectangle(cornerRadius: size / 6, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: size / 6, style: .continuous).stroke(.primary.opacity(0.1), lineWidth: 0.5))
             } else {
-                FileIcon(isDirectory: isDirectory, format: format, fileName: url.lastPathComponent)
+                FileIcon(isDirectory: isDirectory, format: format, fileName: url.lastPathComponent, size: size)
             }
         }
-        .frame(width: Self.size, height: Self.size)
-        .task(id: "\(url.path)|\(modified.timeIntervalSince1970)") {
+        .frame(width: size, height: size)
+        .task(id: "\(url.path)|\(modified.timeIntervalSince1970)|\(size)") {
             guard wantsThumbnail else { return }
-            image = await ThumbnailCache.shared.thumbnail(for: url, modified: modified, scale: displayScale)
+            image = await ThumbnailCache.shared.thumbnail(for: url, modified: modified, size: size, scale: displayScale)
         }
     }
 }
@@ -58,13 +66,13 @@ final class ThumbnailCache {
     /// Files Quick Look had no thumbnail for, so they aren't asked again.
     private var misses: Set<String> = []
 
-    func thumbnail(for url: URL, modified: Date, scale: CGFloat) async -> CGImage? {
-        let key = "\(url.path)|\(modified.timeIntervalSince1970)"
+    func thumbnail(for url: URL, modified: Date, size: CGFloat, scale: CGFloat) async -> CGImage? {
+        let key = "\(url.path)|\(modified.timeIntervalSince1970)|\(size)"
         if let image = images[key] { return image }
         if misses.contains(key) { return nil }
         let request = QLThumbnailGenerator.Request(
             fileAt: url,
-            size: CGSize(width: FileThumbnail.size, height: FileThumbnail.size),
+            size: CGSize(width: size, height: size),
             scale: scale,
             representationTypes: .thumbnail
         )

@@ -4,11 +4,11 @@ A native archive app for iPhone and iPad: open and create ZIP, 7z, tar and many 
 on the device, in Swift and SwiftUI.
 
 - **Platforms:** iOS / iPadOS 18+. Liquid Glass on 26+, with material fallbacks below.
-  Resizes with the window: iPad split screen and Stage Manager, and the iPhone Duo's outer and
-  inner screens, where folding or unfolding keeps each tab where it was.
+  Resizes with the window: a tab bar when it's narrow, and a sidebar like Files' when it's wide
+  (an open iPhone Duo, a wide iPad window). Folding or unfolding a Duo keeps your place.
 - **Engines:** [7-Zip](https://www.7-zip.org) (main), [libarchive](https://www.libarchive.org)
-  (the formats 7-Zip can't create), and, experimental and off by default,
-  [rars](https://github.com/bitplane/rars) for creating RAR archives.
+  (the formats 7-Zip can't create), and [rars](https://github.com/bitplane/rars) for creating
+  RAR archives.
 - **No third-party Swift packages.** The engines are built from source (`Native/`).
 - **License:** MIT for Zeig's code; see [Licenses](#licenses) for the engines.
 
@@ -16,17 +16,24 @@ on the device, in Swift and SwiftUI.
 
 | Area | What it does |
 |---|---|
-| **Browse** | The app's own folder (also in the Files app as On My iPhone › Zeig!). A Photos-style header: large title, item count and size under it, and glass **+** and **Settings** buttons at the top right. Works like Files: tap a folder to open it on its own screen; the chevron beside a folder expands it in place, with its contents sliding in under it; Quick Look thumbnails for images, PDFs and text. Archives push; other files open in Quick Look. |
-| **Long-press menu** | Like Files: **Copy · Move · Share** across the top, then Quick Look, Open In…, Get Info, Rename, Extract (archives) or Compress, Duplicate, New Folder with Item, Delete. Works on a selection too. Swipe left to delete. Deleting never asks first, as in Files, and it's permanent: there's no Recently Deleted. |
-| **Selecting** | In Browse and Recent: two-finger drag down the list, or + → Select. The header becomes **Select All · N Items · ✓**, and a toolbar takes the tab bar's place: **Extract · Compress · Move · Delete**, then ⋯ (Share, Copy N Items, New Folder with Items; in Recent also Remove from Recent, which keeps the files. Delete there deletes them). **Move** opens the system's move sheet, so files can also go to iCloud Drive or another app's folder. |
-| **+ menu** | Import from Files… (copies files in), Paste (files copied here or in Files), New Folder, Select. |
+| **Top bar** | Like Files: **back and forward** in one capsule on every screen (long-press either for the list of places), a large title (with the item count and size under it) that shrinks into the bar as you scroll, **Now Playing** while a song is loaded (tap to bring the player back, long-press to pause, skip or stop) and a **console** button in developer mode, each on its own (they pop in once the sheet that turned them on has closed), and one **⋯** menu with what the screen offers, then Settings. The edge swipe goes back too. |
+| **Browse** | Zeig! opens in its own folder (also in the Files app as On My iPhone › Zeig!); one step back is the **Browse** page: **Locations** (the Zeig! folder), **Kinds** (Archives, each archive format you have, Folders, Other Files, with counts) and **Tags**, each listing matching files from anywhere. ⋯ → Edit shows or hides rows. Works like Files: tap a folder to open it on its own screen; the chevron beside a folder expands it in place; Quick Look thumbnails for photos, videos and PDFs; everything else gets a gray icon whose shape says what it is (folder, archive with its format, disk image, document). Archives push; audio opens the player (see **Audio**); other files open in a preview sheet (see **Previews**). |
+| **⋯ menu** | Select, New Folder, Import from Files… (copies files in), Paste (files copied here or in Files); **View as** Icons or List; **Sort By**, a submenu showing the current order: Name, Kind, Date or Size (choose it again to flip the order); then Settings. Archives: Test, Share, Info. |
+| **Wide screens** | On an open iPhone Duo or a wide iPad window, a sidebar like Files' replaces the tab bar: Recent, Search, Locations, Kinds and Tags. Its ⋯ has **Edit Sidebar** (show or hide rows, reorder and delete tags) and Settings. Hide the sidebar and the tab bar comes back, with a button to show the sidebar again. |
+| **Tags** | Like Files: long-press → **Tags…** (or ⋯ in the selection toolbar) to put colored tags on files and folders (a sheet like Files', at half height: tick a tag's circle; **Add New Tag…** makes one). Tags show as dots after the name, and each has its own list under Tags on the Browse page and in the sidebar; long-press a tag to rename or delete it. Tags are stored on the files the way Files and Finder store them, so they stay through renames and moves. |
+| **Sample files** | A fresh install starts with a **Samples** folder to try things at once: two piano recordings to play (Debussy's *Clair de lune* and Bach's Adagio BWV 974), a picture and a poem to preview or compress, **Password_zeig.zip** (password `zeig`), and a Read Me that credits each file and its license. People who already used the app don't get it; Developer → Add Sample Files adds it again. |
+| **Welcome guide** | Five short pages in a sheet on the first launch, in the same format as Filz!'s setup: the step ("1/5") at the top, a large symbol that bounces as each page appears, and Continue (Get Started on the last page). |
+| **Long-press menu** | Like Files: **Copy · Move · Share** across the top, then Play (audio), Quick Look, Open In…, Get Info, Rename (edits the name in place, like Files, with the part before the extension selected), Extract (archives) or Compress, Duplicate, New Folder with Item, Delete. Works on a selection too. Swipe left to delete. Deleting never asks first, as in Files, and it's permanent: there's no Recently Deleted. |
+| **Selecting** | In any file list: two-finger drag down the list, or ⋯ → Select (in the icon view, tap to select). The bar shows **Select All** and **✓ Done** with **N Items** as the title, and a toolbar takes the tab bar's place: **Extract · Compress · Move · Delete**, then ⋯ (Share, Copy N Items, New Folder with Items; in Recent also Remove from Recent, which keeps the files. Delete there deletes them). **Move** opens the system's move sheet, so files can also go to iCloud Drive or another app's folder. |
 | **Archives** | Tap to see what's inside, folder by folder, with sizes, dates and a lock on encrypted files. Tap a file to preview it, long-press a file or folder to extract just that, or **Extract All** into a new folder next to the archive ("photos.zip" → "photos", "photos 2" if taken). While it runs, the button is a stop button with the progress around it; afterwards **Open Extracted** shows the extracted folder in the archive's place, with the folder it's in as the page under it. ⋯: Test Archive, Share, Info: how much it saves (compressed to N%, original and archive size), file and folder counts, encrypted files, dates, format, method, solid, parts, comment, and which engine opened it. |
 | **Passwords** | Asked for when needed, with "wrong password, try again". Never stored. |
 | **Create** | Name, format (common ones first, the rest under *More formats*), compression level, password (ZIP, 7z, RAR, with an eye icon to show it), and per-format **Advanced settings** on their own page, each with a one-line explanation and an ⓘ for the full one. Remembers your last advanced settings per format. |
-| **Recent** | Files you opened, created, extracted or imported, by day. The same list as Browse: long-press menu, swipes, selecting, folders that open or expand. Its + menu also clears the list; **Remove from Recent** (long-press, ⋯ or a full swipe) takes a file off the list and keeps it. |
-| **Search** | File names anywhere in the app's folder, with an **All Files \| Archives** switch showing counts. The tab bar's separate search button. |
-| **Settings** | Default format and level; **Storage**: what takes space in the app's folder (archives, extracted folders, other files, and the device's free space), archives you've already extracted (the archive can go, its folder stays), temporary files to clear, and the largest files, to delete one by one (swipe) or several at once (Select, after a confirmation); **Experimental** (Enable rars); Format Guide; the app's version; Backends (which engine does what, and each engine's version); About, Privacy Policy, Open Source Acknowledgements. Three taps on the logo in About switch the home screen icon to the Splash version and back. |
-| **Developer mode** | Tap the App version in Settings seven times. **Console**: the log of what the engines do (routing decisions, engine details, timings, errors), as a sheet with search, a level filter, share, export and clear; a console button appears next to Settings in Browse and Recent. **Picture in picture** shows the latest lines in the system's floating video window, over other apps too; its back button opens the full console. If the window isn't up, pressing the switch brings it up, and if iOS doesn't start it, Zeig tries again, then says so. **Export Log…** saves the log as a text file. **Capture native output** adds what the C, C++ and Rust code prints. **Font Lab**: a face (system, rounded, New York, mono, or any installed family) and a size for titles, file names, subtitles, indicators and guide text, with a live preview. |
+| **Recent** | Files you opened, created, extracted or imported, by day. The same screen as a folder: top bar, icons or list, long-press menu, swipes, selecting, folders that open or expand. Its ⋯ menu also clears the list; **Remove from Recent** (long-press, ⋯ or a full swipe) takes a file off the list and keeps it. |
+| **Search** | File names anywhere in the app's folder, with an **All Files \| Archives** switch showing counts. The tab bar's separate search button, or Search in the sidebar. No ⋯ menu. |
+| **Settings** | Default format and level; **Storage**: what takes space in the app's folder (archives, extracted folders, other files, and the device's free space; not shown in the Simulator, where it would be the Mac's), archives you've already extracted (the archive can go, its folder stays), temporary files to clear, and the largest files, to delete one by one (swipe) or several at once (Select, after a confirmation); Format Guide; the app's version; Backends (which engine does what, and each engine's version); About, Privacy Policy, Open Source Acknowledgements. Three taps on the logo in About switch the home screen icon to the Splash version and back. |
+| **Developer mode** | Tap the App version in Settings seven times. **Console**: the log of what the engines do (routing decisions, engine details, timings, errors), as a sheet with search, a level filter, share, export and clear; it has its own button in every screen's top bar. **Picture in picture** shows the latest lines in the system's floating video window, over other apps too; its back button opens the full console. If the window isn't up, pressing the switch brings it up, and if iOS doesn't start it, Zeig tries again, then says so. **Export Log…** saves the log as a text file. **Capture native output** adds what the C, C++ and Rust code prints. **Open RAR with rars** (under Creating Archives, shown in developer mode only) opens RAR archives with rars instead of 7-Zip. **Show Welcome Guide** shows it again. **Add Sample Files** adds the Samples folder again. **Font Lab**: a face (system, rounded, New York, mono, or any installed family) and a size for titles, file names, subtitles, indicators and guide text, with a live preview. |
+| **Previews** | Every file opens in a sheet with its name, × and Share: Quick Look's preview for photos (JPEG, PNG, HEIC, GIF, TIFF, BMP, WebP, camera RAW), PDF, text (plain, RTF, CSV, source code), HTML, iWork (Pages, Numbers, Keynote) and Office (Word, Excel, PowerPoint) documents, video (MOV, MP4, M4V) and 3D (USDZ); anything else shows its icon and size. Audio opens the player instead. Files inside an archive open the same way. |
+| **Audio** | Tap a song to play it and the folder's other audio after it, in the list's order (long-press → **Play** too; Search plays its results the same way; a song inside an archive plays on its own). The player opens as a half-height sheet: **×** stops, the **⌄** button (or swiping it down) minimizes it and keeps playing. It keeps playing in the background, with the Lock Screen's and Control Center's controls and the file's cover. While it's minimized, a **Now Playing** button (a waveform that moves while music plays) sits in every screen's top bar; long-press it to pause, skip or stop. It goes away by itself when nothing is playing and it's unused for 5 minutes, or after you preview 5 other files. Tap it for the player again (always half height; the folder's songs scroll inside it): the cover with the file's facts beside it (kind, size, length, bit rate, date), a plain progress bar that thickens while you drag it, previous/next, the folder's songs to jump between, and × to stop. MP3, AAC/M4A, WAV, AIFF, CAF, FLAC and a few more, plus Ogg Opus. Ogg Vorbis plays only where the system decodes it (not on iPhone or iPad today); others open in Quick Look. |
 | **Open in Zeig** | Archives shared from other apps are moved or copied into the app's folder and opened. |
 
 ## Formats
@@ -42,7 +49,7 @@ file, the other engine tries.
 | tar.gz, tar.bz2, tar.xz, tar.zst, tar.lz4 | libarchive | libarchive |
 | Zstandard, LZ4, Lzip, LZMA, .Z | libarchive | libarchive |
 | ISO, CPIO, XAR | libarchive | libarchive |
-| **RAR** | rars, *experimental, opt-in* | 7-Zip (or rars, if you choose) |
+| **RAR** | rars, checked by 7-Zip | 7-Zip (or rars, in Developer mode) |
 | CAB, LZH, AR, DEB | — | 7-Zip |
 | DMG, ARJ, CHM, RPM, MSI, SquashFS, VHD/VHDX, VMDK | — | 7-Zip |
 | Anything else 7-Zip recognizes (APFS, HFS, NTFS/FAT/ext images, UDF, NSIS, QCOW, VDI, …) | — | 7-Zip, by content |
@@ -52,18 +59,24 @@ Settings → Backends shows this table live.
 **Advanced settings** per format: ZIP: method, encryption (AES-256 or ZipCrypto). 7z: method,
 dictionary size, solid, encrypt file names. Compressed tars: tar flavor (pax, GNU, ustar). ISO:
 volume name, Joliet, Rock Ridge. RAR: version (7, 5, 2.9), solid, encrypt file names, recovery
-record, split into parts.
+record, split into parts (4 GB for FAT32 is 4095 MB, since FAT32 can't hold a 4 GB file).
 
-### RAR creation is experimental
+**Format Guide**: Settings → Format Guide, or the ⓘ beside a setting. Split into parts, recovery
+record, solid, dictionary size and encrypt file names each end with **Try it**: a small example
+on made-up sizes (how many parts and their names, what damage a record repairs, what a solid
+archive has to decompress or loses, whether a repeat is found, what file names others see).
+
+### Creating RAR
 
 RAR is proprietary, and RARLAB's own code can't be built into apps. Zeig creates RAR archives
-with rars, an independent open-source implementation that is still young. So:
+with rars, an independent open-source implementation in Rust. So:
 
-- It's **off** until you turn on Settings → Experimental → *Enable rars*, after a warning.
-- RAR shows as *RAR (experimental)* in the format list, with a warning when chosen.
+- RAR is listed under *More formats* like any other. The first time you choose it, a note says
+  some RAR apps, older ones especially, may not open every archive fully, and to keep the
+  originals of important files. The same line stays under the format, with an ⓘ for the guide.
 - **Every RAR rars creates is opened and tested by 7-Zip**, which also checks the file names
   come out the same. If the check fails you're told, and the archive is kept so you can decide.
-- Opening RAR stays with 7-Zip unless you also turn on *Use it for opening RAR too*.
+- Opening RAR stays with 7-Zip; Developer mode has a switch to open it with rars instead.
 - A split archive never replaces another one's parts: if "Archive.part1.rar" exists, the new
   one is called "Archive 2".
 
@@ -106,6 +119,23 @@ regenerate. Simulator builds need an Apple-silicon Mac.
 > default DerivedData is fine, and give `swift build` / `swift test` a `--scratch-path`
 > outside it (as below). The native scripts already build in `~/Library/Caches`.
 
+## Sample files
+
+`Samples/` makes the files a fresh install starts with. `Samples/files/` is the set as people
+see it (the recordings, the picture, the poem and the Read Me with each file's credit and
+license); `make-samples.sh` copies it to `App/Samples` (bundled as a folder;
+`FileLibrary.addSamples` copies it in on the first launch), adds `Password_zeig.zip` (made with
+7-Zip from `Samples/texts/Secret Note.txt`, password `zeig`), and writes
+`Samples/out/Zeig! Samples.zip`, the same set to attach for App Review. Change the set in
+`Samples/files/`, never in `App/Samples`. Needs `brew install sevenzip`. `SampleFileTests` checks
+that every archive opens, every song plays and the Read Me credits every file.
+
+```bash
+Samples/make-samples.sh
+```
+
+`SampleFileTests` opens every sample archive with the app's engines.
+
 ## Tests
 
 ```bash
@@ -144,7 +174,8 @@ rars extract each one and compare. Commit
 ## Project layout
 
 ```
-App/                      entry point and tabs (thin)
+App/                      entry point and tabs (thin); App/Samples is generated
+Samples/                  the sample files (files/) and what builds them (make-samples.sh)
 Packages/ZeigKit/         every Swift module; see its README for the dependency graph
 Native/                   7-Zip, libarchive and rars, the bridges, and the build scripts
 docs/native-builds.md     how the native libraries are built, and the odd parts explained

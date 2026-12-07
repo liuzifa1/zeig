@@ -11,7 +11,7 @@ import UIKit
 // MARK: - Long-press menu
 
 /// The Files-style menu for one item or a selection: Copy · Move · Share across the top, then
-/// Quick Look and Open In, then Get Info, Rename, Extract or Compress, Duplicate, New Folder
+/// Play (audio), Quick Look and Open In, then Get Info, Rename, Extract or Compress, Duplicate, New Folder
 /// with Items, the list's extra action (Recent's Remove from Recent), and Delete at the bottom.
 struct FileMenu: View {
     let items: [FileItem]
@@ -33,6 +33,9 @@ struct FileMenu: View {
             if let item = items.only {
                 Section {
                     if !item.isDirectory {
+                        if AudioPlayer.canPlay(item.url) {
+                            Button("Play", systemImage: "play.fill") { model.play(from: item) }
+                        }
                         Button("Quick Look", systemImage: "eye") { model.previewURL = item.url }
                         ShareLink(item: item.url) { Label("Open In…", systemImage: "arrow.up.forward.app") }
                     }
@@ -47,6 +50,7 @@ struct FileMenu: View {
                     }
                     Button("Duplicate", systemImage: "plus.square.on.square") { duplicate() }
                     Button("New Folder with Item", systemImage: "folder.badge.plus") { newFolder() }
+                    Button("Tags…", systemImage: "tag") { model.tagging = items }
                 }
             } else {
                 Section {
@@ -59,6 +63,7 @@ struct FileMenu: View {
                     }
                     Button("Duplicate", systemImage: "plus.square.on.square") { duplicate() }
                     Button("New Folder with \(items.count) Items", systemImage: "folder.badge.plus") { newFolder() }
+                    Button("Tags…", systemImage: "tag") { model.tagging = items }
                 }
             }
             Section {
@@ -159,6 +164,7 @@ struct SelectionToolbar: ToolbarContent {
             Button("New Folder with Items", systemImage: "folder.badge.plus") {
                 model.newFolder(containing: items, library: library, recent: recent)
             }
+            Button("Tags…", systemImage: "tag") { model.tagging = items }
             if let extra = model.extraSelectionAction, model.offersExtraAction(for: items) {
                 Button(extra.title, systemImage: extra.systemImage) { extra.perform(items) }
             }
@@ -175,48 +181,6 @@ struct SelectionToolbar: ToolbarContent {
 }
 
 #endif
-
-/// The header row while selecting (like Files): Select All / Deselect All, the count, and the
-/// blue checkmark that ends selecting.
-public struct SelectionHeader: View {
-    let model: FolderModel
-    @Environment(\.fontTheme) private var fonts
-
-    public init(model: FolderModel) {
-        self.model = model
-    }
-
-    public var body: some View {
-        ZStack {
-            Text(model.selection.count == 1 ? "1 Item" : "\(model.selection.count) Items")
-                .font(fonts.font(.indicator, .headline))
-            HStack {
-                Button(model.allSelected ? "Deselect All" : "Select All") { model.toggleSelectAll() }
-                    .font(fonts.font(.indicator))
-                    .padding(.horizontal, 16)
-                    .frame(height: pageHeaderControlSize)
-                    .pageHeaderControl(in: Capsule())
-                Spacer()
-                Button {
-                    model.isSelecting = false
-                } label: {
-                    Image(systemName: "checkmark")
-                        .font(.body.weight(.bold))
-                        .foregroundStyle(.white)
-                        .frame(width: pageHeaderControlSize, height: pageHeaderControlSize)
-                        .background(.tint, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Done")
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 4)
-        .padding(.bottom, 10)
-    }
-}
-
-// MARK: - Info
 
 /// Get Info for a file or folder: kind, size, item count, dates and where it is.
 struct FileInfoSheet: View {
@@ -252,7 +216,10 @@ struct FileInfoSheet: View {
             .navigationTitle("Info")
             .inlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close", systemImage: "xmark") { dismiss() }
+                        .accessibilityLabel("Close")
+                }
             }
             .task {
                 guard item.isDirectory else { return }

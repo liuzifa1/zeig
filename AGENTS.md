@@ -7,7 +7,7 @@ Instructions for AI coding agents (Claude Code, Codex, Cursor, …) working in t
 
 A native archive app for iPhone and iPad (iOS 18+), in Swift 6 and SwiftUI, with Liquid Glass on
 26+. It opens and creates many archive formats with three native engines: **7-Zip** (main),
-**libarchive** (the formats 7-Zip can't create) and **rars** (experimental RAR creation, opt-in).
+**libarchive** (the formats 7-Zip can't create) and **rars** (RAR creation, checked by 7-Zip).
 One thin app target; everything else is in the local package `Packages/ZeigKit` (one target per
 module), plus the native code under `Native/`.
 
@@ -16,6 +16,7 @@ module), plus the native code under `Native/`.
 ```bash
 Native/scripts/build-all.sh              # once after cloning, and after any change under Native/
 xcodegen generate                        # after changing project.yml or adding/removing files under App/
+Samples/make-samples.sh                  # after changing anything in Samples/ (rewrites App/Samples)
 xcodebuild -project Zeig.xcodeproj -scheme Zeig -destination 'generic/platform=iOS Simulator' build
 swift test --package-path Packages/ZeigKit --scratch-path "$TMPDIR/zeigkit-build"
 CARGO_TARGET_DIR=~/Library/Caches/Zeig/native/cargo cargo test --manifest-path Native/rars-ffi/Cargo.toml --lib
@@ -33,15 +34,15 @@ CARGO_TARGET_DIR=~/Library/Caches/Zeig/native/cargo cargo test --manifest-path N
 
 | Module | Owns | May import |
 |---|---|---|
-| `ZeigCore` | `ArchiveFormat`, `FormatDetector`, `BackendRouter` + `BackendCapabilities` (the routing rule), `ArchiveBackend` protocol, `ArchiveEntry`, `ArchiveContents`/`ArchiveInfo`/`ArchiveStatistics`, `ArchiveError`, `PackRequest`, `FormatOptions` (advanced settings), `GuideTopic` (explanations), `ArchiveTree`, `FileNaming`, `ZeigLog` (developer console log), `NativeOutputCapture`, `PictureInPictureState` | Foundation |
+| `ZeigCore` | `ArchiveFormat`, `FormatDetector`, `BackendRouter` + `BackendCapabilities` (the routing rule), `ArchiveBackend` protocol, `ArchiveEntry`, `ArchiveContents`/`ArchiveInfo`/`ArchiveStatistics`, `ArchiveError`, `PackRequest`, `FormatOptions` (advanced settings), `GuideTopic` (explanations), `GuideDemo` + plans (the guide's Try it arithmetic), `ArchiveTree`, `FileNaming`, `NavigationHistory` (back/forward), `ZeigLog` (developer console log), `NativeOutputCapture`, `PictureInPictureState`, `PlayQueue` (the audio player's order), `PlayerIdleRule` (when the player goes away by itself), `TopBarButtons` (when the console and Now Playing buttons come in) | Foundation |
 | `ZeigBackends` | `SevenZipBackend`, `LibArchiveBackend`, `RarsBackend`, `ArchiveService` (routing, fallback, background work, rars check) | ZeigCore, CSevenZip, CLibArchive, ZeigRars |
 | `ZeigRars` | UniFFI's **generated** Swift for rars. Never edit; run `build-rars.sh`. | ZeigRarsFFI |
-| `ZeigStore` | `AppSettings`, `FileLibrary` (the app folder), `RecentStore`, `RecentDay`, `StorageReport` (Settings › Storage) | ZeigCore |
-| `ZeigDesign` | `PageHeader`, glass helpers (from HNReader), `ScopeSwitcher`, `LargeTitleItem`, `FileIcon`, `FileThumbnail`, `ExperimentalBadge`, `OperationModel`/`OperationOverlay`, `FontTheme` (Font Lab roles), `ConsoleView` + `ConsolePictureInPicture` (developer console), `hidesTabBar`, `showSettings`/`showConsole` | ZeigCore |
-| `ArchiveFeature` | Screens every tab pushes: `FolderModel`/`FolderContent`/`FolderView` (Files-style list), `fileActions` (shared by every file list), `FileMenu`, `SelectionToolbar`/`SelectionHeader`, `FileInfoSheet`, `FilePasteboard`, `ArchiveView`, `PackSheet`, guide views, `ArchiveActions`, `LibraryRoute`/`LibraryDestination` (every push, and Open Extracted) | ZeigCore, ZeigBackends, ZeigStore, ZeigDesign |
-| `BrowseFeature` / `RecentFeature` / `SearchFeature` | One tab each | the above + ArchiveFeature |
-| `SettingsFeature` | Settings sheet, Storage, Backends, Developer (console, Font Lab), About (with the icon easter egg) / Privacy / Open Source | the above + ArchiveFeature |
-| `App/` | Entry point, tabs, "Open in Zeig" | everything |
+| `ZeigStore` | `AppSettings`, `FileLibrary` (the app folder), `RecentStore`, `RecentDay`, `StorageReport` (Settings › Storage), `FileSort`/`FileViewStyle`/`FileKind` (⋯ menu, Browse's Kinds), `FileTag`/`TagAttribute`/`TagStore` (tags); `FileLibrary.addSamples` (the sample files) | ZeigCore |
+| `ZeigDesign` | `PageHeader`, glass helpers (from HNReader), `ScopeSwitcher`, `LargeTitleItem`, `FileIcon`, `FileThumbnail`, `ExperimentalBadge` (Font Lab only), `OperationModel`/`OperationOverlay`, `AudioPlayer` + `AudioPlayerView` + `NowPlayingButton` (folder audio, background play), `FontTheme` (Font Lab roles), `ConsoleView` + `ConsolePictureInPicture` (developer console), `hidesTabBar`, `keepsSwipeBack`, `showSettings`/`showConsole` | ZeigCore |
+| `ArchiveFeature` | Navigation and the screens every tab pushes: `LibraryRoute`, `LibraryNavigator` (path + back/forward, one per tab), `LibraryStack`/`LibraryDestination`, `libraryTopBar` (every screen's bar and ⋯ menu), `FolderModel`/`FolderContent`/`FolderView`/`FolderMenu` (Files-style list or icons), `fileActions` (shared by every file list), `FileMenu`, `SelectionToolbar`, `TagSheet`/`TagDot`, `FileInfoSheet`, `filePreview` (every file preview, a sheet), `RenameField` (rename in place), `FilePasteboard`, `ArchiveView`, `PackSheet`, guide views, `ArchiveActions` | ZeigCore, ZeigBackends, ZeigStore, ZeigDesign |
+| `BrowseFeature` / `RecentFeature` / `SearchFeature` | One tab each; Browse also has the Browse page and the wide layout's `LibrarySidebar` (with Edit Sidebar) | the above + ArchiveFeature |
+| `SettingsFeature` | Settings sheet, Storage, Backends, Developer (console, Font Lab), About (with the icon easter egg) / Privacy / Open Source, `WelcomeView` | the above + ArchiveFeature |
+| `App/` | Entry point; the tab bar or sidebar layout and the navigators above both; "Open in Zeig"; the first-launch welcome | everything |
 | `CSevenZip`, `CLibArchive`, `ZeigRarsFFI` | Binary targets built by `Native/scripts` | — |
 
 Dependencies only point downwards. Feature modules don't import each other (except
@@ -60,29 +61,51 @@ ArchiveFeature, as listed). `Package.swift` is the source of truth; keep this ta
 - **Views never call a backend directly.** They use `ArchiveService` through `ArchiveActions`
   (open, extract, test with password prompt and progress) or, in the create sheet, `create`.
 - **Files stay in the app folder.** `FileLibrary` is the only code that copies files in
-  (`importFiles`, `adoptOpenedFile`); archives extract next to themselves. No security-scoped
+  (`importFiles`, `adoptOpenedFile`, `addSamples`); archives extract next to themselves. No security-scoped
   bookmarks anywhere else.
 - **Advanced settings:** add a `FormatOption` in `FormatOptions` (stable `id`, one-line
   `summary`, a `guide` topic), read it with `request.value(id)` in the backend that creates the
   format, and add or reuse a `GuideTopic`. `everyOptionHasAGuideTopic` enforces the last part.
-- **The experimental backend stays fenced off:** rars is used only when the user turned it on,
-  every archive it writes goes through `ArchiveService.verifyWithSevenZip`, and anything showing
-  it carries `ExperimentalBadge` or a warning.
-- **Headers:** Browse and Recent use `PageHeader` (`.pageHeader { … }`, which hides the
-  navigation bar) with + and Settings at the top right. Pushed screens use the system bar with
-  `.softTopScrollEdge()` or `.pinnedTopBar { … }`. Search keeps the system bar, with its title
-  as a leading toolbar item (`LargeTitleItem`) and the switch in `.pinnedTopBar`.
+- **rars writes RAR and nothing else:** RAR is a normal format in the create sheet (App Review
+  rejected "beta"/"experimental" wording under guideline 2.2, so don't bring it back). Every
+  archive rars writes goes through `ArchiveService.verifyWithSevenZip`; the create sheet says some
+  RAR apps may not open every archive fully and to keep originals (once as an alert, then under
+  the format). Opening RAR stays with 7-Zip; rars opens it only through Developer's switch
+  (`AppSettings.rarsOpensRar`, gated on developer mode in `routing`). The UI says "RAR", not
+  "rars", except in Backends, Open Source and Developer.
+- **Top bar:** every screen in a stack uses `.libraryTopBar(title:subtitle:menu:)`: back and
+  forward in one capsule (the system back button is hidden; `keepsSwipeBack` keeps the swipe), a
+  large title that collapses on scroll over the soft edge, Now Playing (while the player has
+  something loaded) and the console (developer mode) each in a capsule of their own
+  (`RootView` hands them down as `topBarButtons` and animates them in once the sheet that
+  switched them on has closed; the items have ids, or the bar matches them by position and a new
+  one takes over its neighbor's slot), and
+  one ⋯ menu whose items depend on the screen, with Settings added at the end. Extra rows under the bar go in
+  `.pinnedTopBar { … }` (Search's switch, the archive's Extract All). No + or gear buttons of
+  their own. `PageHeader` stays in ZeigDesign, unused by the tabs.
+- **Navigation:** push with the stack's `LibraryNavigator` (`push`, `showFolder`, `show`), or a
+  `NavigationLink(value: LibraryRoute…)`. Never a `navigationDestination` per screen: the
+  back/forward history would miss it. New screens get a `LibraryRoute` case and a view in
+  `LibraryDestination`.
 - **Search field:** on iOS 26+ `.searchable` goes on `SearchView`'s NavigationStack, never on the
   `TabView` (that breaks the other tabs' list bounce). See `SearchSession`.
 - **Liquid Glass:** for custom controls use `hnGlass(in:)`, `pageHeaderControl(in:)`,
   `hnGlassContainer()`. Never call `glassEffect` directly: the helpers carry the pre-26 fallback.
-- **File lists work like Files:** `List(selection:)` with
+- **File lists work like Files** (icons or list, from the ⋯ menu; the list is): `List(selection:)` with
   `.contextMenu(forSelectionType:menu:primaryAction:)`. The primary action opens (tap), the menu
   is the long-press menu, and the selection binding gives two-finger drag selection. While
   selecting, `SelectionToolbar` (a `.bottomBar` toolbar) replaces the tab bar. Moving goes
   through the system's move sheet (`fileMover`). Don't put
   `Button`s or `NavigationLink`s in rows: a `Button` row takes the long press and the menu never
   appears. Selecting is the list's edit mode, mirrored by `FolderModel.isSelecting`.
+- **Previews are sheets:** open a file with `.filePreview($url)` (Quick Look in a sheet with ×
+  and Share), never `.quickLookPreview` (a full-screen cover). Audio the player takes goes to
+  `AudioPlayer.play`, which opens the player's own half-height sheet; a song from inside an
+  archive is played from a temporary copy the player owns and removes. There's no mini player:
+  a minimized player comes back through the top bar's Now Playing button.
+- **Renaming happens in place** (`FolderModel.renaming` → the row's or tile's `RenameField`),
+  like Files: no rename alert.
+- **Sheets close with × at the top left** (`.cancellationAction`, `xmark`), not Done.
 - **Swipe actions that ask first don't use `role: .destructive`**: that role removes the row at
   once, and removing it again after the confirmation crashes the list ("invalid number of
   items"). Use `.tint(.red)`. A destructive role is fine only when the data goes immediately.
@@ -133,12 +156,24 @@ it, and a `differences(…)` message so failures say what differs.
   (`ArchiveListing.backend`) that listed them.
 - Single-file formats (gzip, xz, zstd, …) take exactly one file; `PackSheet` prevents anything else.
 - `.environment` modifiers apply inward only: a `.sheet` attached outside one doesn't see it.
+- A modifier on a `Form` or `List` `Section` applies to every row in it: a `.sheet` there presents
+  once per row, UIKit refuses the extras and the sheet underneath closes too (Developer's Show
+  Welcome Guide closed Settings). Attach sheets to the whole form (`SettingsView`), not a section.
 - `PageHeader`'s title has `minimumScaleFactor(0.6)`; give short root titles `.fixedSize()` or they
   shrink next to the controls.
 - The console's picture-in-picture window is video (`ConsolePictureInPicture` draws the log into
   frames). The Simulator reports PiP as unsupported, so the option is hidden there: test it on a
   device, and keep the press rules in `PictureInPictureState`, where tests can reach them. It
-  needs `UIBackgroundModes: audio` in `project.yml`.
+  needs the `audio` background mode, which the app declares for its audio player.
+- Background audio is there for `AudioPlayer` (a folder's songs in order, on in the background,
+  with Lock Screen controls). App Review rejected 0.3.1 for declaring it with no audio feature
+  (guideline 2.5.4): keep the player working in the background, or remove the mode. The player
+  and the console's PiP share one audio session: PiP leaves it alone while the player is active,
+  and the player puts PiP's mixable category back when it stops.
+- `App/Samples` is generated by `Samples/make-samples.sh` and bundled as a folder reference;
+  don't edit it by hand: the set lives in `Samples/files/`. Every file there needs its credit and
+  license in its Read Me (`SampleFileTests.readMeCreditsEveryFile`). Homebrew's `7zz` has no RAR codec ("Unsupported Method" on any RAR):
+  test RAR with the app's 7-Zip (`SampleFileTests`, `RarFixtureTests`), not with `7zz`.
 - The app icon is `App/App.icon` (Icon Composer). XcodeGen 2.44 doesn't know `.icon` and would add
   its PNGs as loose files, so `project.yml` declares it under `options.fileTypes` as one file.
   `App/AppSplash.icon` is an alternate icon (`ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES`). The
@@ -151,17 +186,41 @@ it, and a `differences(…)` message so failures say what differs.
 - `fileMover` and friends set `isPresented` to false *before* their completion handler runs. Don't
   derive that flag from data the handler needs (`FolderModel.moving` is separate for this reason:
   deriving it dropped moved files from Recent).
-- Hide the tab bar with `hidesTabBar(_:)` (UIKit), never `.toolbar(.hidden, for: .tabBar)`, which
-  breaks the Search tab's field on 26+. `.bottomBar` toolbars don't exist on macOS, where the
-  package builds for tests: keep them behind `#if os(iOS)`.
+- Hide the tab bar with `hidesTabBar(_:)`, never `.toolbar(.hidden, for: .tabBar)` or UIKit
+  yourself. It uses SwiftUI's `toolbarVisibility` (UIKit's `setTabBarHidden` raced SwiftUI on
+  iOS 27 and the bar came back over the selection toolbar), except under the Search tab
+  (`hidesTabBarThroughUIKit()`), where SwiftUI's modifier ends the search for good. `.bottomBar` toolbars don't exist on macOS, where the package builds for tests: keep
+  them behind `#if os(iOS)`.
+- Two-finger selection is a drag that the list keeps following only while the rows stay put:
+  don't change what's above the list when selecting starts (the folder's subtitle stays; it
+  disappearing shifted the rows and ended the drag after one row). In a `List` with rows that
+  can't be selected, mark them `.selectionDisabled()` (Storage crashed when the drag crossed
+  into another section).
 - The app resizes: iPad windows, and the iPhone Duo, whose narrow outer screen and wide inner one
   swap when it folds (the "iPhone Duo" simulator; its hinge is set with the simulator tools).
-  Folding must keep each tab where it was, so never put the `TabView` or a `NavigationStack`
-  behind an `if` on the size class: the branch change rebuilds them and drops the navigation.
-  Choose layouts by the size class inside screens, and keep `AdaptiveTabStyle` on the device type.
-  On the Duo the status bar sits in a column at the side, so the top has no safe area:
-  `PageHeader` adds room there itself (`VerticalBarTopMargin`). A custom bar of your own needs
-  the same, or it touches the screen's top edge.
+  `RootView` switches between the tab bar and the sidebar by size class (and back to the tab bar
+  when the sidebar is hidden on a wide screen), which rebuilds every view: that's safe only because each tab's `LibraryNavigator`, the chosen tab and the search
+  live in `RootView`, above both layouts. Keep any state that must survive folding there (or in
+  a store), never in `@State` below the switch.
+- Beside the sidebar, screens pushed in the detail column don't inherit the environment set
+  around their `NavigationStack` (a missing navigator crashed the app). `LibraryStack` hands the
+  navigator and `libraryLayout` to every destination; anything else a pushed screen needs from
+  the stack must be handed over the same way.
+- On the Duo the system puts the status bar, the tab bar and the bars' buttons in a column at
+  the side, so the top has no safe area. System bars handle it; a custom bar pinned to the top
+  needs room of its own (as `PageHeader`'s `VerticalBarTopMargin`) or it touches the edge.
+- Tags live on the files, in the `com.apple.metadata:_kMDItemUserTags` extended attribute
+  (`TagAttribute`), so renames and moves keep them with no bookkeeping. `TagStore` only holds the
+  list of tags; renaming or deleting one rewrites the files (`FileLibrary.renameTag`, `removeTag`).
+- A `UIColor` dynamic provider written inside a view is main-actor isolated, and SwiftUI
+  resolves colors on its render thread: Swift 6's runtime check crashes the app. Mark the
+  closure `@Sendable` (see `SidebarBackground`).
+- Beside the sidebar, `.pinnedTopBar` (a `safeAreaBar` on 26+) takes away a `List`'s leading
+  margin: all of it on the Duo, part of it on iPad. Give each row
+  `.pinnedListRowMargin(besideSidebar: layout == .split)`; on the `List` itself it does nothing,
+  and padding adds to what's left, so it lands differently per device.
+- Hiding the system back button (for our back/forward) also turns off the edge swipe back.
+  `LibraryStack` puts it back with `keepsSwipeBack()`.
 
 ## Don't
 
@@ -169,4 +228,4 @@ it, and a `differences(…)` message so failures say what differs.
 - Don't commit the generated `.xcodeproj`, `App/Info.plist` or `Packages/ZeigKit/Frameworks`.
 - Don't edit `Sources/ZeigRars/ZeigRars.swift` by hand.
 - Don't change the bundle ID (`top.kitsune.zeig`) or team ID without asking.
-- Don't make rars the default for anything.
+- Don't make rars the default for anything, or the one that opens RAR outside Developer mode.

@@ -12,6 +12,8 @@ public struct FileItem: Identifiable, Hashable, Sendable {
     public var modified: Date
     /// The archive format the name or contents suggest, if any.
     public var format: ArchiveFormat?
+    /// Its tags, read from the file (`TagAttribute`).
+    public var tags: [FileTag] = []
 
     public var id: String { relativePath }
     public var name: String { url.lastPathComponent }
@@ -47,6 +49,48 @@ public final class FileLibrary {
     /// Call after something outside the library changed files (an extraction finished).
     public func noteChange() { changeCount += 1 }
 
+    // MARK: Tags
+
+    /// Adds `tag` to every item that doesn't have it yet, or with `adding: false` takes it off
+    /// every item that has it. The tag sheet's toggle for a selection.
+    public func setTag(_ tag: FileTag, on urls: [URL], adding: Bool) throws {
+        for url in urls {
+            var tags = TagAttribute.read(url)
+            let has = tags.contains { $0.name == tag.name }
+            if adding, !has {
+                tags.append(tag)
+            } else if !adding, has {
+                tags.removeAll { $0.name == tag.name }
+            } else {
+                continue
+            }
+            try TagAttribute.write(tags, to: url)
+        }
+        noteChange()
+    }
+
+    /// Every item in the library with a tag called `name`.
+    public func items(taggedWith name: String) -> [FileItem] {
+        allItems().filter { $0.tags.contains { $0.name == name } }
+    }
+
+    /// Renames a tag (and takes its color from `tag`) on every file that has it.
+    public func renameTag(_ name: String, to tag: FileTag) throws {
+        for item in items(taggedWith: name) {
+            let tags = item.tags.map { $0.name == name ? tag : $0 }
+            try TagAttribute.write(tags, to: item.url)
+        }
+        noteChange()
+    }
+
+    /// Takes a tag off every file that has it.
+    public func removeTag(_ name: String) throws {
+        for item in items(taggedWith: name) {
+            try TagAttribute.write(item.tags.filter { $0.name != name }, to: item.url)
+        }
+        noteChange()
+    }
+
     // MARK: Reading
 
     /// The items directly in `folder` (the root when `nil`): folders first, then by name.
@@ -80,7 +124,8 @@ public final class FileLibrary {
             isDirectory: isDirectory,
             size: UInt64(values.fileSize ?? 0),
             modified: values.contentModificationDate ?? .distantPast,
-            format: isDirectory ? nil : FormatDetector.format(forName: url.lastPathComponent)
+            format: isDirectory ? nil : FormatDetector.format(forName: url.lastPathComponent),
+            tags: TagAttribute.read(url)
         )
     }
 
@@ -132,6 +177,29 @@ public final class FileLibrary {
         let inbox = root.appendingPathComponent("Inbox")
         if (try? fileManager.contentsOfDirectory(atPath: inbox.path))?.isEmpty == true {
             try? fileManager.removeItem(at: inbox)
+        }
+        changeCount += 1
+        return target
+    }
+
+    /// The sample files built into the app (`App/Samples`, made by `Samples/make-samples.sh`):
+    /// music, a picture, a poem and a locked zip, each credited in the set's Read Me.
+    public static var bundledSamples: URL? {
+        Bundle.main.url(forResource: "Samples", withExtension: nil)
+    }
+
+    /// Copies the sample files in as a "Samples" folder at the top ("Samples 2" if there is
+    /// one), so a new user has something to open, extract and compress straight away. Returns
+    /// the folder. The app does this once, on a fresh install (`AppSettings.hasAddedSamples`).
+    @discardableResult
+    public func addSamples(from samples: URL) throws -> URL {
+        let target = FileNaming.unique(root.appendingPathComponent("Samples", isDirectory: true))
+        try fileManager.copyItem(at: samples, to: target)
+        // The copy keeps the bundle's dates (when the app was built); the files arrived now.
+        let now = Date()
+        let files = (fileManager.enumerator(at: target, includingPropertiesForKeys: nil)?.allObjects as? [URL]) ?? []
+        for url in [target] + files {
+            try? fileManager.setAttributes([.modificationDate: now], ofItemAtPath: url.path)
         }
         changeCount += 1
         return target

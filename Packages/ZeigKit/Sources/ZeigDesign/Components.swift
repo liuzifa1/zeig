@@ -80,51 +80,8 @@ public struct LargeTitleItem: ToolbarContent {
 }
 #endif
 
-/// The SF Symbol for a file in lists.
-public enum FileSymbol {
-    public static func name(isDirectory: Bool, format: ArchiveFormat?, fileName: String) -> String {
-        if isDirectory { return "folder.fill" }
-        if let format {
-            switch format {
-            case .iso, .dmg, .vhd, .vmdk, .squashfs: return "opticaldiscdrive"
-            case .deb, .rpm, .msi, .xar: return "shippingbox"
-            default: return "doc.zipper"
-            }
-        }
-        switch (fileName as NSString).pathExtension.lowercased() {
-        case "jpg", "jpeg", "png", "heic", "gif", "webp", "tiff": return "photo"
-        case "mov", "mp4", "m4v": return "film"
-        case "mp3", "m4a", "wav", "flac", "aac": return "music.note"
-        case "pdf": return "doc.richtext"
-        case "txt", "md", "rtf", "log", "csv": return "doc.text"
-        case "swift", "c", "h", "cpp", "rs", "py", "js", "json", "html", "css", "sh": return "chevron.left.forwardslash.chevron.right"
-        default: return "doc"
-        }
-    }
-}
-
-/// A round icon tile for file rows.
-public struct FileIcon: View {
-    private let symbol: String
-    private let tint: Color
-
-    public init(isDirectory: Bool, format: ArchiveFormat?, fileName: String) {
-        symbol = FileSymbol.name(isDirectory: isDirectory, format: format, fileName: fileName)
-        // Folders in the system blue, archives in Zeig's orange, so the two never blur together.
-        tint = isDirectory ? .blue : (format != nil ? .orange : .secondary)
-    }
-
-    public var body: some View {
-        Image(systemName: symbol)
-            .font(.title3)
-            .foregroundStyle(tint)
-            .frame(width: 36, height: 36)
-            .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .accessibilityHidden(true)
-    }
-}
-
-/// The orange "Experimental" tag next to anything that uses the rars backend.
+/// The orange "Experimental" tag, for a feature still being tried. No shipping screen uses it
+/// now (RAR creation is a normal feature); the Font Lab shows it as a sample.
 public struct ExperimentalBadge: View {
     @Environment(\.fontTheme) private var fonts
 

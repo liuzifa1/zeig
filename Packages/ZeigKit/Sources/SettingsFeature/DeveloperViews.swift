@@ -4,12 +4,20 @@ import ZeigDesign
 import ZeigStore
 
 /// Settings → Developer (tap the App version seven times): the console (full sheet, and the
-/// picture-in-picture window), the log's export, capturing native output, the Font Lab, and
-/// turning developer mode off again.
+/// picture-in-picture window), the log's export, capturing native output, the Font Lab, the
+/// welcome guide (to see it again), and turning developer mode off again. (Open RAR with rars,
+/// also for developers only, sits under Creating Archives with the other RAR choice.)
+///
+/// What it presents (the console, the guide, the log exporter) is shown by `SettingsView`, from
+/// these bindings. A modifier on a `Form` section applies to every row in it, so a `.sheet` here
+/// presented once per row: one tap tried four sheets at once, UIKit refused the extras, and
+/// Settings closed with the guide.
 struct DeveloperSection: View {
     @Environment(AppSettings.self) private var settings
-    @State private var showsConsole = false
-    @State private var isExporting = false
+    @Environment(FileLibrary.self) private var library
+    @Binding var showsConsole: Bool
+    @Binding var isExporting: Bool
+    @Binding var showsWelcome: Bool
 
     var body: some View {
         @Bindable var settings = settings
@@ -32,10 +40,13 @@ struct DeveloperSection: View {
             #endif
             Toggle("Capture native output", isOn: $settings.capturesNativeOutput)
             NavigationLink("Font Lab") { FontLabView() }
+            Button("Show Welcome Guide") { showsWelcome = true }
+            Button("Add Sample Files") {
+                guard let samples = FileLibrary.bundledSamples else { return }
+                do { try library.addSamples(from: samples) } catch { ZeigLog.error("library", "couldn't add the sample files: \(error)") }
+            }
         } header: {
             Text("Developer")
-        } footer: {
-            Text("The console logs what the engines do: routing, timings, errors. Picture in picture shows its latest lines in a floating window that stays over other apps too. Capture native output adds anything the C, C++ and Rust code prints.")
         }
         Section {
             Button("Export Log…") { isExporting = true }
@@ -49,8 +60,6 @@ struct DeveloperSection: View {
                 settings.developerMode = false
             }
         }
-        .sheet(isPresented: $showsConsole) { ConsoleView() }
-        .logExporter(isPresented: $isExporting)
     }
 }
 
