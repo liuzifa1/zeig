@@ -52,19 +52,25 @@ struct StorageView: View {
         .inlineNavigationTitle()
         .modifier(StorageEditMode(isSelecting: $isSelecting))
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button(isSelecting ? "Done" : "Select") {
-                    isSelecting.toggle()
-                    if !isSelecting { selection = [] }
+            // One id for both, so Select turns into ✓ and back (like a file list's ⋯ and ✓)
+            // rather than one fading out and the other in.
+            if isSelecting {
+                ToolbarItem(id: "select", placement: .confirmationAction) {
+                    Button("Done", systemImage: "checkmark") { setSelecting(false) }
+                        .accessibilityLabel("Done")
                 }
-                .disabled(report?.largestFiles.isEmpty ?? true)
+            } else {
+                ToolbarItem(id: "select", placement: .primaryAction) {
+                    Button("Select") { setSelecting(true) }
+                        .disabled(report?.largestFiles.isEmpty ?? true)
+                }
             }
             #if os(iOS)
             if isSelecting {
                 ToolbarItem(placement: .bottomBar) {
                     let entries = selectedEntries
                     Button(role: .destructive) {
-                        confirming = Deletion(title: entries.count == 1 ? "Delete 1 file?" : "Delete \(entries.count) files?", entries: entries)
+                        confirming = Deletion(title: entries.count == 1 ? String(localized: "Delete 1 file?") : String(localized: "Delete \(entries.count) files?"), entries: entries)
                     } label: {
                         Text(entries.isEmpty ? "Delete" : "Delete \(entries.count) · \(entries.reduce(UInt64(0)) { $0.addingSaturating($1.size) }.formattedByteCount)")
                     }
@@ -131,7 +137,7 @@ struct StorageView: View {
             }
             if pairs.count > 1 {
                 Button("Delete These \(pairs.count) Archives", role: .destructive) {
-                    confirming = Deletion(title: "Delete \(pairs.count) archives?", entries: pairs.map(\.archive))
+                    confirming = Deletion(title: String(localized: "Delete \(pairs.count) archives?"), entries: pairs.map(\.archive))
                 }
                 .selectionDisabled()
             }
@@ -187,14 +193,17 @@ struct StorageView: View {
 
     /// "Extracted to “photos” · 12 MB", or "to “photos” and 2 more" when extracted again.
     private func extractedDetail(_ pair: StorageReport.Extracted) -> String {
-        let more = pair.folders.count > 1 ? " and \(pair.folders.count - 1) more" : ""
-        return "Extracted to “\(pair.folders[0].name)”\(more) · \(pair.foldersSize.formattedByteCount)"
+        let name = pair.folders[0].name
+        let size = pair.foldersSize.formattedByteCount
+        return pair.folders.count > 1
+            ? String(localized: "Extracted to “\(name)” and \(pair.folders.count - 1) more · \(size)")
+            : String(localized: "Extracted to “\(name)” · \(size)")
     }
 
     private func detail(_ entry: StorageReport.Entry) -> String {
         let folder = (entry.relativePath as NSString).deletingLastPathComponent
         let date = entry.modified.formatted(date: .abbreviated, time: .omitted)
-        return folder.isEmpty ? date : "In \(folder) · \(date)"
+        return folder.isEmpty ? date : String(localized: "In \(folder) · \(date)")
     }
 
     // MARK: Actions
@@ -228,7 +237,17 @@ struct StorageView: View {
             errorMessage = error.localizedDescription
             library.noteChange()
         }
-        if selection.isEmpty { isSelecting = false }
+        if selection.isEmpty { setSelecting(false) }
+    }
+
+    /// Selecting on or off, animated both ways like a file list (`FolderModel.isSelecting`):
+    /// the circles slide in and out, the bottom bar comes and goes.
+    private func setSelecting(_ on: Bool) {
+        guard on != isSelecting else { return }
+        withAnimation(.topBar) {
+            isSelecting = on
+            if !on { selection = [] }
+        }
     }
 
     private func clearTemporaryFiles() {
@@ -285,7 +304,7 @@ private struct StorageBar: View {
     }
 
     private var accessibilityText: String {
-        guard let report else { return "Measuring" }
+        guard let report else { return String(localized: "Measuring") }
         return StorageReport.Kind.allCases
             .map { "\($0.title) \(report.size(of: $0).formattedByteCount)" }
             .joined(separator: ", ")
@@ -295,9 +314,9 @@ private struct StorageBar: View {
 private extension StorageReport.Kind {
     var title: String {
         switch self {
-        case .archives: "Archives"
-        case .extracted: "Extracted"
-        case .other: "Other files"
+        case .archives: String(localized: "Archives")
+        case .extracted: String(localized: "Extracted", comment: "Storage: space taken by extracted folders")
+        case .other: String(localized: "Other files")
         }
     }
 
@@ -318,7 +337,9 @@ private struct StorageEditMode: ViewModifier {
         #if os(iOS)
         content.environment(\.editMode, Binding(
             get: { isSelecting ? .active : .inactive },
-            set: { isSelecting = $0.isEditing }
+            // The two-finger drag turns it on through here: animated, so the toolbar comes in
+            // with the circles.
+            set: { mode in withAnimation(.topBar) { isSelecting = mode.isEditing } }
         ))
         #else
         content

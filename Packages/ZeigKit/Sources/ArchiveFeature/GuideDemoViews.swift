@@ -2,18 +2,15 @@ import SwiftUI
 import ZeigCore
 import ZeigDesign
 
-/// A guide topic's "Try it" box: a small interactive example on made-up sizes (no files).
+/// A guide topic's "Try it" example, a row of `GuideTopicView`'s list (which gives it its
+/// heading and card): a small interactive example on made-up sizes (no files).
 /// The arithmetic lives in ZeigCore (`SplitPlan`, `RecoveryPlan`, `SolidPlan`,
 /// `DictionaryPlan`), where `GuideDemoTests` checks it; these views only draw it.
 struct GuideDemoView: View {
     let demo: GuideDemo
-    @Environment(\.fontTheme) private var fonts
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label("Try it", systemImage: "hand.tap")
-                .font(fonts.font(.indicator, .subheadline, weight: .semibold))
-                .foregroundStyle(.secondary)
+        Group {
             switch demo {
             case .volumes: SplitDemo()
             case .recoveryRecord: RecoveryDemo()
@@ -22,9 +19,7 @@ struct GuideDemoView: View {
             case .encryptNames: EncryptNamesDemo()
             }
         }
-        .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 
@@ -100,12 +95,12 @@ private struct SplitDemo: View {
     var body: some View {
         let choices = sizedChoices(FormatOptions.volumeSize)
         VStack(alignment: .leading, spacing: 12) {
-            SizeSlider(title: "Archive", sizes: archiveSizes, value: $archiveSize)
-            TitledPicker(title: "Part size", selection: $partSize) {
+            SizeSlider(title: String(localized: "Archive"), sizes: archiveSizes, value: $archiveSize)
+            TitledPicker(title: String(localized: "Part size"), selection: $partSize) {
                 ForEach(choices, id: \.bytes) { Text($0.label).tag($0.bytes) }
             }
 
-            Text(plan.partCount == 1 ? "1 part" : "\(plan.partCount) parts")
+            Text(plan.partCount == 1 ? String(localized: "1 part") : String(localized: "\(plan.partCount) parts"))
                 .font(fonts.font(.guide, .headline, weight: .semibold))
                 .contentTransition(.numericText())
             VStack(alignment: .leading, spacing: 4) {
@@ -150,8 +145,8 @@ private struct RecoveryDemo: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SizeSlider(title: "Archive", sizes: archiveSizes, value: $archiveSize)
-            TitledPicker(title: "Recovery record", selection: $percent) {
+            SizeSlider(title: String(localized: "Archive"), sizes: archiveSizes, value: $archiveSize)
+            TitledPicker(title: String(localized: "Recovery record"), selection: $percent) {
                 if case .choice(let choices) = FormatOptions.recoveryRecord.kind {
                     ForEach(choices) { Text($0.label).tag(Int($0.value) ?? 0) }
                 }
@@ -267,12 +262,12 @@ private struct SolidDemo: View {
     private var summary: String {
         let count = affected.count
         if damaging {
-            return count == 1 ? "Only this file is lost." : "\(count) files can't be read: this one and every one after it."
+            return count == 1 ? String(localized: "Only this file is lost.") : String(localized: "\(count) files can't be read: this one and every one after it.")
         }
         let bytes = size(plan.bytesDecompressed(toOpen: chosen))
         return count == 1
-            ? "Opening it decompresses just this file, \(bytes)."
-            : "Opening it decompresses \(count) files, \(bytes)."
+            ? String(localized: "Opening it decompresses just this file, \(bytes).")
+            : String(localized: "Opening it decompresses \(count) files, \(bytes).")
     }
 }
 
@@ -291,20 +286,20 @@ private struct DictionaryDemo: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("The same \(size(copySize)) file, stored twice, with other files between the copies.")
                 .font(fonts.font(.guide, .subheadline))
-            TitledPicker(title: "Dictionary", selection: $dictionary) {
+            TitledPicker(title: String(localized: "Dictionary"), selection: $dictionary) {
                 ForEach(sizedChoices(FormatOptions.dictionary), id: \.bytes) { Text($0.label).tag($0.bytes) }
             }
-            SizeSlider(title: "Between the copies", sizes: gaps, value: $gap)
+            SizeSlider(title: String(localized: "Between the copies"), sizes: gaps, value: $gap)
 
             Label(
-                plan.findsRepeat ? "Repeat found" : "Too far back",
+                plan.findsRepeat ? String(localized: "Repeat found") : String(localized: "Too far back"),
                 systemImage: plan.findsRepeat ? "checkmark.circle.fill" : "xmark.circle"
             )
             .font(fonts.font(.guide, .headline, weight: .semibold))
             .foregroundStyle(plan.findsRepeat ? .green : .orange)
             Text(plan.findsRepeat
-                 ? "The copies start \(size(plan.distance)) apart, within the \(size(dictionary)) dictionary: the second copy is stored as a short reference to the first."
-                 : "The copies start \(size(plan.distance)) apart, beyond the \(size(dictionary)) dictionary: the second copy is compressed all over again.")
+                 ? String(localized: "The copies start \(size(plan.distance)) apart, within the \(size(dictionary)) dictionary: the second copy is stored as a short reference to the first.")
+                 : String(localized: "The copies start \(size(plan.distance)) apart, beyond the \(size(dictionary)) dictionary: the second copy is compressed all over again."))
                 .font(fonts.font(.guide, .subheadline))
             Label("Opening needs about \(size(plan.memoryToOpen)) of free memory.", systemImage: "memorychip")
                 .font(fonts.font(.guide, .subheadline))
@@ -321,7 +316,11 @@ private struct EncryptNamesDemo: View {
     @State private var encryptNames = false
     @Environment(\.fontTheme) private var fonts
 
-    private let files: [(String, String)] = [("Taxes 2026.pdf", "1.2 MB"), ("Passport.jpg", "3.4 MB"), ("Letters", "Folder")]
+    private let files: [(String, String)] = [
+        (String(localized: "Taxes 2026.pdf", comment: "Example file name in the guide"), "1.2 MB"),
+        (String(localized: "Passport.jpg", comment: "Example file name in the guide"), "3.4 MB"),
+        (String(localized: "Letters", comment: "Example folder name in the guide"), String(localized: "Folder")),
+    ]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {

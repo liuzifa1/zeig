@@ -97,8 +97,8 @@ private struct SearchResults: View {
 
     private func title(_ scope: SearchScope) -> String {
         switch scope {
-        case .all: "All Files"
-        case .archives: "Archives"
+        case .all: String(localized: "All Files")
+        case .archives: String(localized: "Archives")
         }
     }
 
@@ -134,7 +134,9 @@ private struct SearchResults: View {
                 .padding(.top, 4)
                 .padding(.bottom, 10)
             }
-            .libraryTopBar(title: "Search", showsMenu: false) {
+            // The ⋯ (with Settings) stays, so switching to this tab doesn't take it away. Beside
+            // the sidebar Settings is in the sidebar's menu, and there'd be nothing in it.
+            .libraryTopBar(title: String(localized: "Search"), showsMenu: layout == .tabs) {
                 EmptyView()
             }
             .filePreview($previewURL)
@@ -145,8 +147,8 @@ private struct SearchResults: View {
 
     private func detail(_ item: FileItem) -> String {
         let folder = (item.relativePath as NSString).deletingLastPathComponent
-        if item.isDirectory { return folder.isEmpty ? "Folder" : "In \(folder)" }
-        return folder.isEmpty ? item.size.formattedByteCount : "In \(folder) · \(item.size.formattedByteCount)"
+        if item.isDirectory { return folder.isEmpty ? String(localized: "Folder") : String(localized: "In \(folder)", comment: "Where a file is: In Photos") }
+        return folder.isEmpty ? item.size.formattedByteCount : String(localized: "In \(folder) · \(item.size.formattedByteCount)")
     }
 
     /// Folders and archives push; audio plays, with the other audio results after it; other

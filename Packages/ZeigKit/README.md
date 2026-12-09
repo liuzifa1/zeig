@@ -11,9 +11,9 @@ BrowseFeature RecentFeature SearchFeature SettingsFeature
                ArchiveFeature         (screens every tab pushes)
           ┌──────────┼──────────┐
      ZeigBackends  ZeigStore  ZeigDesign
-     │    │    │       │          │
-     │    │  ZeigRars  └────┬─────┘
-     │    │    │         ZeigCore     (formats, routing, options, errors)
+     │    │    │       │          │   └── ZeigActivity  (Live Activity; also Widgets/)
+     │    │  ZeigRars  └────┬─────┘          │
+     │    │    │         ZeigCore ───────────┘  (formats, routing, options, errors)
  CSevenZip CLibArchive ZeigRarsFFI   (binary targets built by Native/scripts)
 ```
 

@@ -20,21 +20,21 @@ public enum FontRole: String, CaseIterable, Identifiable, Sendable {
 
     public var name: String {
         switch self {
-        case .title: "Titles"
-        case .fileName: "File names"
-        case .subtitle: "Subtitles"
-        case .indicator: "Indicators"
-        case .guide: "Guide text"
+        case .title: String(localized: "Titles")
+        case .fileName: String(localized: "File names")
+        case .subtitle: String(localized: "Subtitles")
+        case .indicator: String(localized: "Indicators")
+        case .guide: String(localized: "Guide text")
         }
     }
 
     public var explanation: String {
         switch self {
-        case .title: "Page titles like Browse, Recent and a folder's name."
-        case .fileName: "Names of files, folders and items inside archives."
-        case .subtitle: "Size, date and count lines under names and titles."
-        case .indicator: "Badges, the search switch, capsule buttons and counts."
-        case .guide: "Explanations in the create sheet and the Format Guide."
+        case .title: String(localized: "Page titles like Browse, Recent and a folder's name.")
+        case .fileName: String(localized: "Names of files, folders and items inside archives.")
+        case .subtitle: String(localized: "Size, date and count lines under names and titles.")
+        case .indicator: String(localized: "Badges, the search switch, capsule buttons and counts.")
+        case .guide: String(localized: "Explanations in the create sheet and the Format Guide.")
         }
     }
 
@@ -93,7 +93,7 @@ public enum FontFace: Hashable, Sendable, Identifiable {
 
     public var name: String {
         switch self {
-        case .system: "System (SF Pro)"
+        case .system: String(localized: "System (SF Pro)")
         case .serif: "New York"
         case .rounded: "SF Rounded"
         case .monospaced: "SF Mono"

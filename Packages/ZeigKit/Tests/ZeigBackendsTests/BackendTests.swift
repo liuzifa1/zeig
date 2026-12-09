@@ -21,7 +21,7 @@ import ZeigCore
     @Test func versions() {
         #expect(SevenZipBackend().version == "26.05")
         #expect(LibArchiveBackend().version == "3.8.10")
-        #expect(RarsBackend().version == "0.12.3")
+        #expect(RarsBackend().version == "0.13.3")
         #expect(LibArchiveBackend().versionDetails.contains("liblzma"))
         #expect(LibArchiveBackend().versionDetails.contains("libzstd"))
     }

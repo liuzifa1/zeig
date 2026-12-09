@@ -10,8 +10,9 @@ import UIKit
 
 // MARK: - Long-press menu
 
-/// The Files-style menu for one item or a selection: Copy · Move · Share across the top, then
-/// Play (audio), Quick Look and Open In, then Get Info, Rename, Extract or Compress, Duplicate, New Folder
+/// The Files-style menu for one item or a selection: Copy · Move · Share across the top
+/// (Extract · Move · Share for archives, with Copy in Extract's place below), then Play (audio),
+/// Quick Look and Open In, then Get Info, Rename, Copy (archives) or Compress, Duplicate, New Folder
 /// with Items, the list's extra action (Recent's Remove from Recent), and Delete at the bottom.
 struct FileMenu: View {
     let items: [FileItem]
@@ -25,7 +26,12 @@ struct FileMenu: View {
     var body: some View {
         if !items.isEmpty {
             ControlGroup {
-                Button("Copy", systemImage: "doc.on.doc") { FilePasteboard.copy(items.map(\.url)) }
+                // Archives put Extract first and Copy below, where Extract would be.
+                if allArchives {
+                    Button("Extract", systemImage: "arrow.down.doc") { extract() }
+                } else {
+                    copyButton
+                }
                 Button("Move", systemImage: "folder") { model.moving = items }
                 ShareLink(items: items.map(\.url)) { Label("Share", systemImage: "square.and.arrow.up") }
             }
@@ -44,7 +50,7 @@ struct FileMenu: View {
                     Button("Get Info", systemImage: "info.circle") { model.infoItem = item }
                     Button("Rename", systemImage: "pencil") { model.renaming = item }
                     if item.isArchive {
-                        Button("Extract", systemImage: "arrow.down.doc") { extract(item) }
+                        copyButton
                     } else {
                         Button("Compress", systemImage: "doc.zipper") { compress() }
                     }
@@ -55,12 +61,7 @@ struct FileMenu: View {
             } else {
                 Section {
                     Button("Compress \(items.count) Items", systemImage: "doc.zipper") { compress() }
-                    if items.allSatisfy(\.isArchive) {
-                        Button("Extract \(items.count) Archives", systemImage: "arrow.down.doc") {
-                            let urls = items.map(\.url)
-                            Task { await model.actions.extract(urls, service: service, library: library, recent: recent) }
-                        }
-                    }
+                    if allArchives { copyButton }
                     Button("Duplicate", systemImage: "plus.square.on.square") { duplicate() }
                     Button("New Folder with \(items.count) Items", systemImage: "folder.badge.plus") { newFolder() }
                     Button("Tags…", systemImage: "tag") { model.tagging = items }
@@ -70,16 +71,23 @@ struct FileMenu: View {
                 if let extra = model.extraSelectionAction, model.offersExtraAction(for: items) {
                     Button(extra.title, systemImage: extra.systemImage) { extra.perform(items) }
                 }
-                Button("Delete", systemImage: "trash", role: .destructive) {
-                    model.delete(items, library: library, recent: recent)
-                }
+                Button("Delete", systemImage: "trash", role: .destructive) { model.confirmingDelete = items }
             }
         }
     }
 
-    private func extract(_ item: FileItem) {
-        Task {
-            await model.actions.extract(item.url, service: service, library: library, recent: recent)
+    private var allArchives: Bool { items.allSatisfy(\.isArchive) }
+
+    private var copyButton: some View {
+        Button("Copy", systemImage: "doc.on.doc") { FilePasteboard.copy(items.map(\.url)) }
+    }
+
+    private func extract() {
+        if let item = items.only {
+            Task { await model.actions.extract(item.url, service: service, library: library, recent: recent) }
+        } else {
+            let urls = items.map(\.url)
+            Task { await model.actions.extract(urls, service: service, library: library, recent: recent) }
         }
     }
 
@@ -93,7 +101,7 @@ struct FileMenu: View {
             try library.duplicate(items.map(\.url))
             model.isSelecting = false
         } catch {
-            model.actions.alert = AlertContent(title: "Can't duplicate", message: error.localizedDescription)
+            model.actions.alert = AlertContent(title: String(localized: "Can't duplicate"), message: error.localizedDescription)
         }
     }
 
@@ -114,7 +122,7 @@ extension Array {
 /// The toolbar that replaces the tab bar while selecting (like Files): Extract, Compress, Move
 /// and Delete, a gap, then ⋯ with Share, Copy N Items and New Folder with Items.
 ///
-/// Delete doesn't ask first (`FolderModel.delete`). Move opens the system's move sheet (`FolderContent`'s `fileMover`).
+/// Delete asks first (`FolderModel.confirmingDelete`). Move opens the system's move sheet (`FolderContent`'s `fileMover`).
 struct SelectionToolbar: ToolbarContent {
     let model: FolderModel
     /// Where Compress puts the archive; `nil` for the selection's own folder (Recent).
@@ -150,7 +158,7 @@ struct SelectionToolbar: ToolbarContent {
         .disabled(items.isEmpty)
         Button("Move", systemImage: "folder") { model.moving = items }
             .disabled(items.isEmpty)
-        Button("Delete", systemImage: "trash") { model.delete(items, library: library, recent: recent) }
+        Button("Delete", systemImage: "trash") { model.confirmingDelete = items }
             .disabled(items.isEmpty)
     }
 
@@ -201,10 +209,10 @@ struct FileInfoSheet: View {
                 Section {
                     LabeledContent("Kind", value: kind)
                     if item.isDirectory {
-                        LabeledContent("Contains", value: folderSummary.map { "\($0.count) items" } ?? "…")
+                        LabeledContent("Contains", value: folderSummary.map { String(localized: "\($0.count) items") } ?? "…")
                         LabeledContent("Size", value: folderSummary.map { $0.size.formattedByteCount } ?? "…")
                     } else {
-                        LabeledContent("Size", value: "\(item.size.formattedByteCount) (\(item.size.formatted()) bytes)")
+                        LabeledContent("Size", value: String(localized: "\(item.size.formattedByteCount) (\(item.size.formatted()) bytes)"))
                     }
                     if let created = attributes[.creationDate] as? Date {
                         LabeledContent("Created", value: created.formatted(date: .abbreviated, time: .shortened))
@@ -234,9 +242,9 @@ struct FileInfoSheet: View {
     }
 
     private var kind: String {
-        if item.isDirectory { return "Folder" }
-        if let format = item.format { return "\(format.displayName) archive" }
-        return UTType(filenameExtension: item.url.pathExtension)?.localizedDescription ?? "File"
+        if item.isDirectory { return String(localized: "Folder") }
+        if let format = item.format { return String(localized: "\(format.displayName) archive") }
+        return UTType(filenameExtension: item.url.pathExtension)?.localizedDescription ?? String(localized: "File")
     }
 
     private var location: String {
@@ -297,7 +305,7 @@ enum FilePasteboard {
         defer { try? FileManager.default.removeItem(at: scratch) }
         for provider in UIPasteboard.general.itemProviders {
             guard let type = provider.registeredTypeIdentifiers.first(where: { UTType($0)?.conforms(to: .item) == true }) else { continue }
-            let name = provider.suggestedName ?? "Pasted Item"
+            let name = provider.suggestedName ?? String(localized: "Pasted Item")
             let url: URL? = try await withCheckedThrowingContinuation { continuation in
                 _ = provider.loadFileRepresentation(forTypeIdentifier: type) { file, error in
                     guard let file else {

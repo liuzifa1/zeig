@@ -17,12 +17,19 @@ public struct FileTag: Hashable, Codable, Sendable, Identifiable {
         self.color = color
     }
 
-    /// The tags a new library starts with, like Files.
-    public static let defaults: [FileTag] = [
-        FileTag("Red", color: .red), FileTag("Orange", color: .orange), FileTag("Yellow", color: .yellow),
-        FileTag("Green", color: .green), FileTag("Blue", color: .blue), FileTag("Purple", color: .purple),
-        FileTag("Gray", color: .gray),
-    ]
+    /// The tags a new library starts with, like Files, named in the language of the moment
+    /// (they're names like any other once made).
+    public static var defaults: [FileTag] {
+        [
+            FileTag(String(localized: "Red", comment: "Tag color"), color: .red),
+            FileTag(String(localized: "Orange", comment: "Tag color"), color: .orange),
+            FileTag(String(localized: "Yellow", comment: "Tag color"), color: .yellow),
+            FileTag(String(localized: "Green", comment: "Tag color"), color: .green),
+            FileTag(String(localized: "Blue", comment: "Tag color"), color: .blue),
+            FileTag(String(localized: "Purple", comment: "Tag color"), color: .purple),
+            FileTag(String(localized: "Gray", comment: "Tag color"), color: .gray),
+        ]
+    }
 }
 
 /// Reads and writes a file's tags where Files and Finder keep them: the
@@ -145,7 +152,7 @@ public enum TagError: LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case .nameTaken(let name): "There's already a tag called “\(name)”."
+        case .nameTaken(let name): String(localized: "There's already a tag called “\(name)”.")
         }
     }
 }

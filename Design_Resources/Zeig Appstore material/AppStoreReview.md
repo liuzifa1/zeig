@@ -60,7 +60,7 @@ Zeig! requires no remote data, server, authentication, payment, analytics, adver
 The app embeds open-source native archive engines built from source:
 - **7-Zip 26.05** (`Native/vendor/7zip` and `Native/zeig7z`, GNU LGPL 2.1+ and BSD 3-Clause parts; RAR decompression carries the unRAR restriction and is never used for RAR creation). Full source and build scripts are included in the repository.
 - **libarchive 3.8.10** (BSD 2-Clause), linked with **XZ Utils 5.8.4** (0BSD), **Zstandard 1.5.7** (BSD 3-Clause), and **LZ4 1.10.0** (BSD 2-Clause).
-- **rars 0.12.3** (Apache 2.0) via **UniFFI 0.32.2** (MPL 2.0) — independent Rust RAR implementation that writes RAR archives (never opens them outside developer mode); every RAR it writes is checked with 7-Zip.
+- **rars 0.13.3** (Apache 2.0) via **UniFFI 0.32.2** (MPL 2.0) — independent Rust RAR implementation that writes RAR archives (never opens them outside developer mode); every RAR it writes is checked with 7-Zip.
 - Full component versions, licenses, and repository links are displayed in-app under **Settings > Open Source Acknowledgements**.
 - Apple APIs: SwiftUI, QuickLook, QuickLookThumbnailing, UniformTypeIdentifiers, system `fileImporter` / `fileMover`, and AVFoundation and MediaPlayer (the music player and its Now Playing controls), and AVKit.
 

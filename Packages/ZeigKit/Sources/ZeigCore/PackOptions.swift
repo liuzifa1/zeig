@@ -8,12 +8,12 @@ public enum CompressionLevel: Int, CaseIterable, Sendable, Codable, Identifiable
 
     public var displayName: String {
         switch self {
-        case .store: "Store (no compression)"
-        case .fastest: "Fastest"
-        case .fast: "Fast"
-        case .normal: "Normal"
-        case .maximum: "Maximum"
-        case .ultra: "Ultra"
+        case .store: String(localized: "Store (no compression)")
+        case .fastest: String(localized: "Fastest", comment: "Compression level")
+        case .fast: String(localized: "Fast", comment: "Compression level")
+        case .normal: String(localized: "Normal", comment: "Compression level")
+        case .maximum: String(localized: "Maximum", comment: "Compression level")
+        case .ultra: String(localized: "Ultra", comment: "Compression level")
         }
     }
 
@@ -53,9 +53,10 @@ public struct FormatOption: Sendable, Identifiable, Hashable {
         public var label: String
         public var id: String { value }
 
-        public init(_ value: String, _ label: String) {
+        /// `label` is translated (the app's String Catalog); `value` is what's stored and read.
+        public init(_ value: String, _ label: String.LocalizationValue) {
             self.value = value
-            self.label = label
+            self.label = String(localized: label)
         }
     }
 
@@ -68,13 +69,14 @@ public struct FormatOption: Sendable, Identifiable, Hashable {
     /// Only meaningful with a password (greyed out without one).
     public var needsPassword: Bool
 
+    /// `title` and `summary` are translated (the app's String Catalog).
     public init(
-        id: String, title: String, summary: String, kind: Kind, defaultValue: String? = nil,
-        guide: GuideTopic.ID, needsPassword: Bool = false
+        id: String, title: String.LocalizationValue, summary: String.LocalizationValue, kind: Kind,
+        defaultValue: String? = nil, guide: GuideTopic.ID, needsPassword: Bool = false
     ) {
         self.id = id
-        self.title = title
-        self.summary = summary
+        self.title = String(localized: title)
+        self.summary = String(localized: summary)
         self.kind = kind
         self.guide = guide
         self.needsPassword = needsPassword

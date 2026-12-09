@@ -27,3 +27,22 @@ console's picture in picture). The player is a sheet here (opened by `AudioPlaye
 the top bar's Now Playing button after it was minimized); there's no mini player. `RootView`
 also decides the top bar's console and Now Playing buttons (`TopBarButtons`): one switched on
 behind Settings or the player comes in with a bounce once that sheet has closed. `AudioPlayer.shared` is put in the environment by `ZeigApp`.
+
+`Localizable.xcstrings` is the String Catalog for the whole app (English, Simplified Chinese,
+Japanese, Korean): this target's text, the ZeigKit modules' (they look text up in the main
+bundle) and the widget extension's, which compiles the same file. Xcode only syncs a catalog
+with its own target's code, so `scripts/sync-strings.py` does it from a build, and marks every
+entry "manual" so Xcode never marks the modules' strings stale.
+
+Compress and extract jobs run in the background (`OperationCenter.shared`, in ZeigDesign).
+`RootView` adds the top bar's progress ring while there are jobs, presents the progress sheet
+(`OperationsSheet`, half height) and the center's alerts, and ends Live Activities a quit app
+left behind. The Live Activity itself is drawn by the `ZeigWidgets` extension (`Widgets/`,
+bundle ID `top.kitsune.zeig.widgets`); tapping it opens `zeig://operations`, which `onOpenURL`
+turns into the progress sheet. Show in that sheet goes to what a job made, on Browse. The
+activity's stop button is `Widgets/StopArchiveJobsIntent.swift`, compiled into the app as well
+(project.yml): iOS runs it here. The top bar's buttons change only while no sheet covers the bar
+(`TopBarCover`): every sheet presented here, like every other, gets `.coversTopBar()`, and they
+catch up once the last one has gone. `RootView` only sets them; the bar animates them itself
+(`.animation(.topBar, value:)` in `libraryTopBar`), since a change made as a sheet goes away
+carries no animation of its own.

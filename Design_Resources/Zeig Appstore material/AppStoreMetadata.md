@@ -1,9 +1,9 @@
-# Zeig! — App Store Connect Metadata (version 0.4.0)
+# Zeig! — App Store Connect Metadata (version 0.4.1)
 
 ## Listing Fields
 
 - **App Name:** `Zeig!`
-- **Version:** `0.4.0` (build 1; `MARKETING_VERSION` in `project.yml`)
+- **Version:** `0.4.1` (build 1; `MARKETING_VERSION` in `project.yml`)
 - **Subtitle (27 / 30 chars):** `ZIP, 7z, RAR & Tar Archives`
 - **Primary Category:** `Utilities`
 - **Secondary Category:** `Productivity`

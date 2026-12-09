@@ -1427,7 +1427,7 @@ public func listEntries(path: String, password: String?)throws  -> [RarEntry]  {
 })
 }
 /**
- * The rars version Zeig was built with, such as "0.12.3".
+ * The rars version Zeig was built with, such as "0.13.3".
  */
 public func rarsVersion() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
@@ -1472,7 +1472,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_zeig_rars_checksum_func_list_entries() != 36721) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zeig_rars_checksum_func_rars_version() != 55274) {
+    if (uniffi_zeig_rars_checksum_func_rars_version() != 41209) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zeig_rars_checksum_func_test_archive() != 49598) {

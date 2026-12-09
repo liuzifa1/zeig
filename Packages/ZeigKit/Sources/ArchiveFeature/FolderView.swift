@@ -27,19 +27,13 @@ public struct FolderView: View {
                 // dropping the line would shift the rows up under the fingers, which ends the
                 // drag after a row or two.
                 subtitle: model.summary,
-                isSelecting: model.isSelecting
+                selecting: model.isSelecting ? TopBarSelection(
+                    allSelected: model.allSelected,
+                    toggleAll: { model.toggleSelectAll() },
+                    done: { model.isSelecting = false }
+                ) : nil
             ) {
                 FolderMenu(model: model)
-            }
-            .toolbar {
-                if model.isSelecting {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(model.allSelected ? "Deselect All" : "Select All") { model.toggleSelectAll() }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done", systemImage: "checkmark") { model.isSelecting = false }
-                    }
-                }
             }
             .confirmationDialog("Clear the Recent list?", isPresented: $model.isConfirmingClear, titleVisibility: .visible) {
                 Button("Clear Recent", role: .destructive) { recent.clear() }
@@ -49,7 +43,7 @@ public struct FolderView: View {
             .onAppear {
                 guard model.listsRecent else { return }
                 recent.prune { library.item(atRelativePath: $0) != nil }
-                model.extraSelectionAction = .init(title: "Remove from Recent", systemImage: "minus.circle") { items in
+                model.extraSelectionAction = .init(title: String(localized: "Remove from Recent"), systemImage: "minus.circle") { items in
                     for item in items { recent.remove(item.relativePath) }
                     model.isSelecting = false
                 }
@@ -57,7 +51,7 @@ public struct FolderView: View {
     }
 
     private var selectionTitle: String {
-        model.selection.count == 1 ? "1 Item" : "\(model.selection.count) Items"
+        model.selection.count == 1 ? String(localized: "1 Item") : String(localized: "\(model.selection.count) Items")
     }
 }
 
@@ -128,7 +122,7 @@ public struct FolderMenu: View {
             let copies = try await FilePasteboard.paste(into: model.folder ?? library.root, library: library)
             for copy in copies { recent.record(library.relativePath(of: copy), .imported) }
         } catch {
-            model.actions.alert = AlertContent(title: "Can't paste", message: error.localizedDescription)
+            model.actions.alert = AlertContent(title: String(localized: "Can't paste"), message: error.localizedDescription)
         }
     }
 }
@@ -136,10 +130,10 @@ public struct FolderMenu: View {
 extension FileSort.Key {
     var title: String {
         switch self {
-        case .name: "Name"
-        case .kind: "Kind"
-        case .date: "Date"
-        case .size: "Size"
+        case .name: String(localized: "Name")
+        case .kind: String(localized: "Kind")
+        case .date: String(localized: "Date")
+        case .size: String(localized: "Size")
         }
     }
 }
@@ -148,9 +142,9 @@ extension FileSort {
     /// The current key's order, under its name in the menu.
     var directionTitle: String {
         switch key {
-        case .name, .kind: ascending ? "A to Z" : "Z to A"
-        case .date: ascending ? "Oldest first" : "Newest first"
-        case .size: ascending ? "Smallest first" : "Largest first"
+        case .name, .kind: ascending ? String(localized: "A to Z") : String(localized: "Z to A")
+        case .date: ascending ? String(localized: "Oldest first") : String(localized: "Newest first")
+        case .size: ascending ? String(localized: "Smallest first") : String(localized: "Largest first")
         }
     }
 }
@@ -358,15 +352,15 @@ public struct FolderContent: View {
             )
             .tag(row.id)
             .swipeActions {
-                // The destructive role removes the row at once, which matches: both take
-                // effect immediately.
+                // Delete asks first, so it can't have the destructive role: that removes the row
+                // at once, and removing it again after the answer crashes the list. The extra
+                // action (Remove from Recent) takes effect at once, so its role matches.
                 if let extra = model.extraSelectionAction, model.offersExtraAction(for: [row.item]) {
                     Button(extra.title, systemImage: extra.systemImage, role: .destructive) { extra.perform([row.item]) }
                         .tint(.gray)
                 }
-                Button("Delete", systemImage: "trash", role: .destructive) {
-                    model.delete([row.item], library: library, recent: recent)
-                }
+                Button("Delete", systemImage: "trash") { model.confirmingDelete = [row.item] }
+                    .tint(.red)
             }
         }
     }
@@ -378,7 +372,7 @@ public struct FolderContent: View {
             let copies = try library.importFiles(try result.get(), into: folderURL)
             for copy in copies { recent.record(library.relativePath(of: copy), .imported) }
         } catch {
-            model.actions.alert = AlertContent(title: "Can't import", message: error.localizedDescription)
+            model.actions.alert = AlertContent(title: String(localized: "Can't import"), message: error.localizedDescription)
         }
     }
 
@@ -428,13 +422,15 @@ private struct FileActions: ViewModifier {
             }
             .sheet(item: $model.packSources) { sources in
                 PackSheet(sources: sources) { model.isSelecting = false }
+                    .coversTopBar()
             }
-            .sheet(item: $model.infoItem) { FileInfoSheet(item: $0) }
+            .sheet(item: $model.infoItem) { FileInfoSheet(item: $0).coversTopBar() }
             .sheet(isPresented: Binding(get: { model.tagging != nil }, set: { if !$0 { model.tagging = nil } })) {
                 TagSheet(urls: model.tagging?.map(\.url) ?? []) {
                     model.tagging = nil
                     model.isSelecting = false
                 }
+                .coversTopBar()
             }
             .alert("Extracted", isPresented: Binding(get: { model.actions.extracted != nil }, set: { if !$0 { model.actions.extracted = nil } })) {
                 Button("Show Folder") {
@@ -458,7 +454,24 @@ private struct FileActions: ViewModifier {
             }
             .filePreview($model.previewURL)
             .onChange(of: model.previewURL) { _, url in if url != nil { player.notePreview() } }
+            // An alert, not a confirmation dialog: on iPhone that's a popover pointing at the
+            // list as a whole, not at the file going away.
+            .alert(
+                deleteTitle,
+                isPresented: Binding(get: { model.confirmingDelete != nil }, set: { if !$0 { model.confirmingDelete = nil } }),
+                presenting: model.confirmingDelete
+            ) { items in
+                Button("Cancel", role: .cancel) {}
+                Button("Delete", role: .destructive) { model.delete(items, library: library, recent: recent) }
+            } message: { _ in
+                Text("This can't be undone.")
+            }
             .archiveActions(model.actions)
+    }
+
+    private var deleteTitle: String {
+        guard let items = model.confirmingDelete else { return "" }
+        return items.only.map { String(localized: "Delete “\($0.name)”?") } ?? String(localized: "Delete \(items.count) items?")
     }
 
     /// After the system move sheet: keep Recent pointing at the files, or drop the ones that
@@ -480,7 +493,7 @@ private struct FileActions: ViewModifier {
             // The move happened outside the library's own methods.
             library.noteChange()
         case .failure(let error):
-            model.actions.alert = AlertContent(title: "Can't move", message: error.localizedDescription)
+            model.actions.alert = AlertContent(title: String(localized: "Can't move"), message: error.localizedDescription)
         }
     }
 }

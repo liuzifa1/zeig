@@ -21,6 +21,7 @@ let package = Package(
         .library(name: "ZeigBackends", targets: ["ZeigBackends"]),
         .library(name: "ZeigStore", targets: ["ZeigStore"]),
         .library(name: "ZeigDesign", targets: ["ZeigDesign"]),
+        .library(name: "ZeigActivity", targets: ["ZeigActivity"]),
         .library(name: "BrowseFeature", targets: ["BrowseFeature"]),
         .library(name: "RecentFeature", targets: ["RecentFeature"]),
         .library(name: "SearchFeature", targets: ["SearchFeature"]),
@@ -52,7 +53,9 @@ let package = Package(
 
         // MARK: Design system
 
-        .target(name: "ZeigDesign", dependencies: ["ZeigCore"], exclude: ["README.md"]),
+        .target(name: "ZeigDesign", dependencies: ["ZeigCore", "ZeigActivity"], exclude: ["README.md"]),
+        // The Live Activity's attributes, shared with the widget extension (Widgets/).
+        .target(name: "ZeigActivity", dependencies: ["ZeigCore"], exclude: ["README.md"]),
 
         // MARK: Features
 

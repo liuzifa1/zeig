@@ -47,6 +47,7 @@ public struct SettingsView: View {
                 }
 
                 Section("Help") {
+                    NavigationLink("App Guide") { AppGuideView() }
                     NavigationLink("Format Guide") { FormatGuideView() }
                 }
 

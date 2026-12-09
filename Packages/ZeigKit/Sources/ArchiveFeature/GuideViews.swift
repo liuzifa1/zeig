@@ -2,26 +2,43 @@ import SwiftUI
 import ZeigCore
 import ZeigDesign
 
-/// Settings → Format Guide: every topic, formats first.
-public struct FormatGuideView: View {
-    @Environment(\.fontTheme) private var fonts
+/// Settings → Help → App Guide: how each part of the app works.
+public struct AppGuideView: View {
+    public init() {}
 
+    public var body: some View {
+        List {
+            ForEach(GuideTopic.app) { GuideTopicLink(topic: $0) }
+        }
+        .navigationTitle("App Guide")
+        .inlineNavigationTitle()
+    }
+}
+
+/// Settings → Format Guide: every format and setting topic, formats first.
+public struct FormatGuideView: View {
     public init() {}
 
     public var body: some View {
         List {
             Section("Formats") {
-                ForEach(GuideTopic.formats) { link($0) }
+                ForEach(GuideTopic.formats) { GuideTopicLink(topic: $0) }
             }
             Section("Settings when creating") {
-                ForEach(GuideTopic.settings) { link($0) }
+                ForEach(GuideTopic.settings) { GuideTopicLink(topic: $0) }
             }
         }
         .navigationTitle("Format Guide")
         .inlineNavigationTitle()
     }
+}
 
-    private func link(_ topic: GuideTopic) -> some View {
+/// A guide list's row: the topic's title and summary, pushing its page.
+private struct GuideTopicLink: View {
+    let topic: GuideTopic
+    @Environment(\.fontTheme) private var fonts
+
+    var body: some View {
         NavigationLink {
             GuideTopicView(topic: topic)
         } label: {
@@ -33,8 +50,9 @@ public struct FormatGuideView: View {
     }
 }
 
-/// One topic's full explanation: its paragraphs, or for a topic with sections, a grouped list
-/// with the summary first and a titled section (with its symbol) for each part.
+/// One topic's full explanation, as a grouped list: the summary, the Try it demo if the topic
+/// has one, then a titled section (with its symbol) for each part. A topic without sections
+/// shows its paragraphs instead.
 public struct GuideTopicView: View {
     let topic: GuideTopic
     @Environment(\.fontTheme) private var fonts
@@ -57,6 +75,15 @@ public struct GuideTopicView: View {
                 Text(topic.summary)
                     .font(fonts.font(.guide, .headline, weight: .semibold))
                     .padding(.vertical, 4)
+            }
+            if let demo = GuideDemo.forTopic(topic.id) {
+                Section {
+                    GuideDemoView(demo: demo)
+                        .padding(.vertical, 6)
+                } header: {
+                    Label("Try it", systemImage: "hand.tap")
+                        .font(fonts.font(.indicator, .subheadline))
+                }
             }
             ForEach(topic.sections, id: \.self) { section in
                 Section {
@@ -88,10 +115,6 @@ public struct GuideTopicView: View {
                 ForEach(topic.body, id: \.self) { paragraph in
                     Text(paragraph)
                         .font(fonts.font(.guide, .body))
-                }
-                if let demo = GuideDemo.forTopic(topic.id) {
-                    GuideDemoView(demo: demo)
-                        .padding(.top, 6)
                 }
             }
             .padding()

@@ -8,8 +8,8 @@ import ZeigCore
 import ZeigDesign
 import ZeigStore
 
-/// The app's two layouts, the Settings, Console, welcome and player sheets, and files other
-/// apps send. A minimized player is reopened from the top bar's Now Playing button.
+/// The app's two layouts, the Settings, Console, progress, welcome and player sheets, and
+/// files other apps send. A minimized player is reopened from the top bar's Now Playing button.
 ///
 /// - **Narrow** (iPhone, a folded iPhone Duo, a narrow iPad window): a tab bar with Browse,
 ///   Recent, and Search in the tab bar's own search slot (`Tab(role: .search)`;
@@ -33,22 +33,24 @@ struct RootView: View {
 
     @State private var selection = AppTab.browse
     @State private var search = SearchSession()
-    @State private var browse = LibraryNavigator(rootTitle: "Browse")
-    @State private var recents = LibraryNavigator(rootTitle: "Recent")
-    @State private var searching = LibraryNavigator(rootTitle: "Search")
+    @State private var browse = LibraryNavigator(rootTitle: String(localized: "Browse"))
+    @State private var recents = LibraryNavigator(rootTitle: String(localized: "Recent"))
+    @State private var searching = LibraryNavigator(rootTitle: String(localized: "Search"))
     @State private var hasOpenedFolder = false
     /// The sidebar was hidden (wide windows): the tab bar shows instead.
     @State private var sidebarHidden = false
     @State private var showsSettings = false
     @State private var showsConsole = false
     @State private var openError: String?
-    /// The top bar's console and Now Playing buttons (see `TopBarButtons`).
+    /// The top bar's progress ring, Now Playing and console buttons (see `TopBarButtons`).
     @State private var topBarButtons = TopBarButtons()
+    @State private var topBarCover = TopBarCover.shared
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(FileLibrary.self) private var library
     @Environment(RecentStore.self) private var recent
     @Environment(AppSettings.self) private var settings
     @Environment(AudioPlayer.self) private var player
+    @State private var operations = OperationCenter.shared
 
     private var isWide: Bool { sizeClass == .regular }
     private var showsSidebar: Bool { isWide && !sidebarHidden }
@@ -63,9 +65,9 @@ struct RootView: View {
         .environment(\.showSettings, ShowSettingsAction { showsSettings = true })
         .environment(\.showConsole, ShowConsoleAction { showsConsole = true })
         .environment(\.topBarButtons, topBarButtons)
-        .onChange(of: wantedButtons, initial: true) { old, new in
-            updateTopBarButtons(animated: old != new)
-        }
+        .onChange(of: wantedButtons, initial: true) { updateTopBarButtons() }
+        // Whatever changed behind a sheet happens once it has gone, where it can be seen.
+        .onChange(of: topBarCover.isCovered) { updateTopBarButtons() }
         .onAppear {
             // A fresh install gets the sample files, so there's something to try at once.
             // People who already used the app (they've seen the welcome) don't.
@@ -89,6 +91,7 @@ struct RootView: View {
                 showsSettings = false
                 showsConsole = true
             }
+            operations.endLeftoverActivities()
         }
         .onChange(of: showsSidebar, initial: true) { _, sidebar in
             // Beside the sidebar, Browse's first screen is the sidebar's choice, so there must
@@ -108,17 +111,23 @@ struct RootView: View {
                 NativeOutputCapture.stop()
             }
         }
-        .sheet(isPresented: $showsSettings, onDismiss: { updateTopBarButtons() }) {
+        .sheet(isPresented: $showsSettings) {
             SettingsView()
+                .coversTopBar()
         }
         .sheet(isPresented: $showsConsole) {
             ConsoleView()
+                .coversTopBar()
         }
-        .sheet(
-            isPresented: Binding(get: { player.isShowingPlayer }, set: { player.isShowingPlayer = $0 }),
-            onDismiss: { updateTopBarButtons() }
-        ) {
+        // The top bar's progress ring and the Live Activity open it.
+        .sheet(isPresented: $operations.isShowingSheet) {
+            OperationsSheet(show: show)
+                .presentationDetents([.medium, .large])
+                .coversTopBar()
+        }
+        .sheet(isPresented: Binding(get: { player.isShowingPlayer }, set: { player.isShowingPlayer = $0 })) {
             AudioPlayerView()
+                .coversTopBar()
         }
         // A sheet like Filz!'s setup: it can't be swiped away, so Get Started is the way out.
         .sheet(isPresented: Binding(
@@ -126,8 +135,18 @@ struct RootView: View {
             set: { if !$0 { settings.hasSeenWelcome = true } }
         )) {
             WelcomeView { settings.hasSeenWelcome = true }
+                .coversTopBar()
         }
         .onOpenURL(perform: open)
+        .alert(
+            operations.alert?.title ?? "",
+            isPresented: Binding(get: { operations.alert != nil }, set: { if !$0 { operations.alert = nil } }),
+            presenting: operations.alert
+        ) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { alert in
+            Text(alert.message)
+        }
         .alert("Can't open the file", isPresented: Binding(get: { openError != nil }, set: { if !$0 { openError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -138,20 +157,16 @@ struct RootView: View {
     // MARK: Top bar buttons
 
     private var wantedButtons: TopBarButtons {
-        TopBarButtons(console: settings.developerMode, nowPlaying: player.isActive)
+        TopBarButtons(console: settings.developerMode, nowPlaying: player.isActive, operations: !operations.jobs.isEmpty)
     }
 
-    /// Brings the top bar's buttons up to date, adding none while Settings or the player covers
-    /// the bar: the sheets' `onDismiss` calls this again once they're gone, so the button comes in
-    /// where it can be seen.
-    private func updateTopBarButtons(animated: Bool = true) {
-        let next = topBarButtons.next(wanted: wantedButtons, isCovered: showsSettings || player.isShowingPlayer)
-        guard next != topBarButtons else { return }
-        if animated {
-            withAnimation(.bouncy(duration: 0.45, extraBounce: 0.15)) { topBarButtons = next }
-        } else {
-            topBarButtons = next
-        }
+    /// Brings the top bar's buttons up to date, changing nothing while a sheet covers the bar
+    /// (`TopBarCover`; the flags cover the moment before a sheet's content appears): this runs
+    /// again once the sheet has gone, so every button comes in and goes out where it can be seen.
+    /// The bar animates the change itself (`libraryTopBar`), whatever made it.
+    private func updateTopBarButtons() {
+        let isCovered = topBarCover.isCovered || showsSettings || showsConsole || player.isShowingPlayer || operations.isShowingSheet
+        topBarButtons = topBarButtons.next(wanted: wantedButtons, isCovered: isCovered)
     }
 
     // MARK: Layouts
@@ -215,9 +230,25 @@ struct RootView: View {
         }
     }
 
+    // MARK: Progress
+
+    /// The progress sheet's Show: what a job made (an archive, an extracted folder), on Browse
+    /// inside its folders.
+    private func show(_ url: URL) {
+        guard let item = library.item(for: url) else { return }
+        showsSettings = false
+        selection = .browse
+        browse.show(LibraryRoute.path(to: item, in: library))
+    }
+
     // MARK: Open in Zeig
 
     private func open(_ url: URL) {
+        // The Live Activity's link (`ArchiveActivityAttributes.url`).
+        if url.scheme == "zeig" {
+            if url.host() == "operations" { operations.isShowingSheet = true }
+            return
+        }
         guard url.isFileURL else { return }
         do {
             let adopted = try library.adoptOpenedFile(url)

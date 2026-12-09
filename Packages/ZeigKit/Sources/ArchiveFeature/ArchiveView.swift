@@ -17,6 +17,11 @@ final class ArchiveModel {
     /// Extract All's own operation: its button shows the progress and the result, so it
     /// doesn't share the overlay and the "Extracted" alert with the other actions.
     let extractAll = ArchiveActions()
+    /// Getting a file out to preview it: its row shows the progress (tap it to stop), not the
+    /// overlay, so it has its own operation.
+    let previewing = OperationModel()
+    /// The entry being got out for a preview, whose row shows the ring.
+    var previewPath: String?
 
     init(url: URL) {
         self.url = url
@@ -37,8 +42,8 @@ final class ArchiveModel {
         guard let listing else { return url.lastPathComponent }
         let files = listing.entries.filter { !$0.isDirectory }
         let size = files.reduce(UInt64(0)) { $0.addingSaturating($1.size) }
-        let count = files.count == 1 ? "1 file" : "\(files.count) files"
-        let format = listing.format?.displayName ?? "Archive"
+        let count = files.count == 1 ? String(localized: "1 file") : String(localized: "\(files.count) files")
+        let format = listing.format?.displayName ?? String(localized: "Archive")
         return "\(format) · \(count) · \(size.formattedByteCount)"
     }
 
@@ -99,7 +104,7 @@ struct ArchiveView: View {
                 Text("The files are in “\(model.actions.extracted?.lastPathComponent ?? "")”.")
             }
             .sheet(isPresented: $showsInfo) {
-                if let listing = model.listing { ArchiveInfoView(listing: listing) }
+                if let listing = model.listing { ArchiveInfoView(listing: listing).coversTopBar() }
             }
             .archiveActions(model.actions)
             .archiveActions(model.extractAll, showsProgress: false)
@@ -144,7 +149,7 @@ struct ArchiveFolderScreen: View {
             .overlay { OperationOverlay(model.actions.operation) }
             .animation(.default, value: model.actions.operation.isRunning)
             .sheet(isPresented: $showsInfo) {
-                if let listing = model.listing { ArchiveInfoView(listing: listing) }
+                if let listing = model.listing { ArchiveInfoView(listing: listing).coversTopBar() }
             }
             .environment(\.extractArchiveItems, ExtractItemsAction { entries in
                 await model.extract(entries, service: ArchiveService(settings: settings.routing), library: library, recent: recent)
@@ -194,6 +199,7 @@ private struct ExtractAllButton: View {
             case .running:
                 Button { actions.operation.cancel() } label: {
                     ExtractProgressRing(operation: actions.operation)
+                        .padding(9)
                         .frame(width: pageHeaderControlSize, height: pageHeaderControlSize)
                 }
                 .pageHeaderControl(in: Circle())
@@ -212,7 +218,7 @@ private struct ExtractAllButton: View {
         .animation(.snappy(duration: 0.3), value: phase)
     }
 
-    private func capsule(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+    private func capsule(_ title: LocalizedStringKey, systemImage: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
                 .fontWeight(.semibold)
@@ -231,22 +237,23 @@ private struct ExtractAllButton: View {
 /// isn't known yet. Polls the operation's lock-protected numbers (see `OperationModel`).
 private struct ExtractProgressRing: View {
     let operation: OperationModel
+    var lineWidth: CGFloat = 3
+    var symbolSize: CGFloat = 11
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
             let fraction = operation.fraction
             ZStack {
-                Circle().stroke(Color.secondary.opacity(0.3), lineWidth: 3)
+                Circle().stroke(Color.secondary.opacity(0.3), lineWidth: lineWidth)
                 Circle()
                     .trim(from: 0, to: fraction.map { max(0.02, $0) } ?? 0.25)
-                    .stroke(.tint, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .stroke(.tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                     .rotationEffect(.degrees(fraction == nil ? spin(context.date) : -90))
                     .animation(.linear(duration: 0.15), value: fraction)
                 Image(systemName: "stop.fill")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: symbolSize, weight: .bold))
                     .foregroundStyle(.tint)
             }
-            .padding(9)
         }
     }
 
@@ -284,8 +291,21 @@ private struct ArchiveFolderList: View {
                 if node.isDirectory {
                     NavigationLink(value: LibraryRoute.archiveFolder(model.url, path: node.path)) { row(node) }
                 } else {
-                    Button { Task { await preview(node) } } label: { row(node) }
-                        .buttonStyle(.plain)
+                    HStack(spacing: 12) {
+                        Button { Task { await preview(node) } } label: { row(node) }
+                            .buttonStyle(.plain)
+                        if model.previewPath == node.path {
+                            Button { model.previewing.cancel() } label: {
+                                ExtractProgressRing(operation: model.previewing, lineWidth: 2.5, symbolSize: 8)
+                                    .frame(width: 26, height: 26)
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(model.previewing.isCancelling)
+                            .accessibilityLabel("Stop opening \(node.name)")
+                            .transition(.scale(scale: 0.6).combined(with: .opacity))
+                        }
+                    }
+                    .animation(.snappy(duration: 0.3), value: model.previewPath == node.path)
                 }
             }
             .contextMenu {
@@ -341,15 +361,18 @@ private struct ArchiveFolderList: View {
 
     /// Extracts one file to a temporary folder and opens it (audio in the player, which keeps
     /// the copy until it moves on; anything else in the preview sheet), asking for the
-    /// password first if the entry is encrypted. Shows progress with Cancel: the file may be
-    /// huge, and solid archives decompress everything before it too.
+    /// password first if the entry is encrypted. Its row shows the progress in a ring that stops
+    /// it when tapped: the file may be huge, and solid archives decompress everything before it
+    /// too.
     private func preview(_ node: ArchiveTree.Node) async {
-        guard let listing = model.listing, let entry = node.entry, !model.actions.operation.isRunning else { return }
+        guard let listing = model.listing, let entry = node.entry, model.previewPath == nil else { return }
+        model.previewPath = node.path
+        defer { model.previewPath = nil }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Preview-\(UUID().uuidString)")
         let service = ArchiveService(settings: settings.routing)
         do {
             let result = try await model.actions.withPassword(for: model.url, initial: model.password) { (password) throws(ArchiveError) in
-                try await model.actions.operation.run("Opening \(node.name)…") { (progress) throws(ArchiveError) in
+                try await model.previewing.run(String(localized: "Opening \(node.name)…")) { (progress) throws(ArchiveError) in
                     try await service.extract(listing, entries: [entry], to: folder, password: password, progress: progress)
                 }
             }
@@ -369,7 +392,7 @@ private struct ArchiveFolderList: View {
             try? FileManager.default.removeItem(at: folder)
         } catch {
             try? FileManager.default.removeItem(at: folder)
-            model.actions.alert = AlertContent(title: "Can't preview \(node.name)", message: error.message, detail: error.detail)
+            model.actions.alert = AlertContent(title: String(localized: "Can't preview \(node.name)"), message: error.message, detail: error.detail)
         }
     }
 }
@@ -390,7 +413,7 @@ private struct ArchiveInfoView: View {
                         FileIcon(isDirectory: false, format: listing.format, fileName: listing.url.lastPathComponent)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(listing.url.lastPathComponent).font(fonts.font(.fileName, .headline)).lineLimit(2)
-                            Text(listing.format.map { "\($0.displayName) archive" } ?? "Archive")
+                            Text(listing.format.map { String(localized: "\($0.displayName) archive") } ?? String(localized: "Archive"))
                                 .font(fonts.font(.subtitle, .subheadline))
                                 .foregroundStyle(.secondary)
                         }
@@ -420,7 +443,7 @@ private struct ArchiveInfoView: View {
                     LabeledContent("Files", value: "\(stats.fileCount)")
                     LabeledContent("Folders", value: "\(stats.folderCount)")
                     if stats.encryptedCount > 0 {
-                        LabeledContent("Encrypted", value: stats.encryptedCount == stats.fileCount ? "All files" : "\(stats.encryptedCount) files")
+                        LabeledContent("Encrypted", value: stats.encryptedCount == stats.fileCount ? String(localized: "All files") : String(localized: "\(stats.encryptedCount) files"))
                     }
                     if let newest = stats.newest {
                         LabeledContent("Newest", value: newest.formatted(date: .abbreviated, time: .shortened))
@@ -438,7 +461,7 @@ private struct ArchiveInfoView: View {
                         LabeledContent("Method", value: method)
                     }
                     if let solid = listing.info.isSolid {
-                        LabeledContent("Solid", value: solid ? "Yes" : "No")
+                        LabeledContent("Solid", value: solid ? String(localized: "Yes") : String(localized: "No"))
                     }
                     if let volumes = listing.info.volumeCount, volumes > 1 {
                         LabeledContent("Parts", value: "\(volumes)")
@@ -462,7 +485,10 @@ private struct ArchiveInfoView: View {
             .navigationTitle("Info")
             .inlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close", systemImage: "xmark") { dismiss() }
+                        .accessibilityLabel("Close")
+                }
             }
         }
         .presentationDetents([.medium, .large])

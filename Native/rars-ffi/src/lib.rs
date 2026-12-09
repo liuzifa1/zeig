@@ -146,11 +146,11 @@ pub trait RarProgress: Send + Sync {
 
 // MARK: - Functions
 
-/// The rars version Zeig was built with, such as "0.12.3".
+/// The rars version Zeig was built with, such as "0.13.3".
 #[uniffi::export]
 pub fn rars_version() -> String {
-    // Kept in step with the exact pin in Cargo.toml.
-    "0.12.3".to_string()
+    // Kept in step with the exact pin in Cargo.toml (`version_matches_the_pin` checks).
+    "0.13.3".to_string()
 }
 
 /// Writes a new archive at `destination` from `sources` (files or folders, added
@@ -180,15 +180,12 @@ pub fn create_archive(
         .header_encryption(options.encrypt_headers)
         .recovery_percent(options.recovery_percent)
         .comment(options.comment.map(String::into_bytes));
-    let family_is_rar5 = !matches!(options.version, RarVersion::Rar29);
     for source in &sources {
         let path = Path::new(source);
         let name = path
             .file_name()
             .ok_or_else(|| RarError::InvalidOption { message: format!("no file name in {source}") })?;
-        // rars' add_path adds the files under a folder but not the folders themselves, so
-        // an empty folder would vanish. Add every folder explicitly first.
-        add_directories(&mut builder, path, name.as_encoded_bytes(), family_is_rar5)?;
+        // Folders, empty ones too, come with it (rars 0.13+).
         builder.add_path(path, name.as_encoded_bytes())?;
     }
 
@@ -205,27 +202,6 @@ pub fn create_archive(
             write_volumes(&builder, &destination, reporter)
         }
     }
-}
-
-/// Adds `path` (named `name`) and every folder below it as directory entries, named the way
-/// `Builder::add_path` names files (RAR 5/7 wire names are re-encoded on Unix).
-fn add_directories(builder: &mut Builder, path: &Path, name: &[u8], rar5: bool) -> Result<(), RarError> {
-    let meta = fs::symlink_metadata(path)?;
-    if !meta.is_dir() {
-        return Ok(());
-    }
-    let wire_name = if rar5 { rars::filename::encode_rar50(name).into_owned() } else { name.to_vec() };
-    use std::os::unix::fs::PermissionsExt;
-    builder.add_directory(wire_name, None, Some(meta.permissions().mode()))?;
-    let mut children = fs::read_dir(path)?.collect::<Result<Vec<_>, _>>()?;
-    children.sort_by_key(|entry| entry.file_name());
-    for child in children {
-        let mut child_name = name.to_vec();
-        child_name.push(b'/');
-        child_name.extend_from_slice(child.file_name().as_encoded_bytes());
-        add_directories(builder, &child.path(), &child_name, rar5)?;
-    }
-    Ok(())
 }
 
 /// Lists the entries of the archive at `path` (the first volume for a split archive; the
@@ -257,8 +233,7 @@ pub fn list_entries(path: String, password: Option<String>) -> Result<Vec<RarEnt
             modified: member
                 .meta
                 .modification_time()
-                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|duration| duration.as_secs() as i64),
+                .map(|time| time.unix_seconds()),
             is_directory: member.meta.is_directory,
             is_encrypted: member.meta.is_encrypted,
         });
@@ -440,13 +415,24 @@ fn write_volumes(
         token: String,
         temporaries: Vec<PathBuf>,
     }
-    impl rars::rar50::VolumeSink for Sink<'_> {
-        fn start_volume(&mut self, index: u64) -> rars::Result<Box<dyn Write + Send>> {
+    impl Sink<'_> {
+        fn create(&mut self, index: u64) -> rars::Result<fs::File> {
             let temporary = self.destination.with_file_name(format!(".zeig-volume-{}-{index}.tmp", self.token));
             // create_new: never reuse or follow something already at that name.
-            let file = fs::OpenOptions::new().write(true).create_new(true).open(&temporary)?;
+            let file = fs::OpenOptions::new().read(true).write(true).create_new(true).open(&temporary)?;
             self.temporaries.push(temporary);
-            Ok(Box::new(file))
+            Ok(file)
+        }
+    }
+    impl rars::rar50::VolumeSink for Sink<'_> {
+        fn start_volume(&mut self, index: u64) -> rars::Result<Box<dyn rars::rar50::VolumeOutput>> {
+            Ok(Box::new(self.create(index)?))
+        }
+
+        /// Readable, so rars can read a volume back (recovery records, large members)
+        /// instead of going through scratch files first.
+        fn start_readable_volume(&mut self, index: u64) -> rars::Result<Option<Box<dyn rars::rar50::ReadableVolumeOutput>>> {
+            Ok(Some(Box::new(self.create(index)?)))
         }
     }
 
@@ -494,6 +480,13 @@ fn write_volumes(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn version_matches_the_pin() {
+        let manifest = include_str!("../Cargo.toml");
+        let pin = format!("rars = \"={}\"", rars_version());
+        assert!(manifest.contains(&pin), "rars_version() says {} but Cargo.toml pins something else", rars_version());
+    }
 
     #[test]
     fn single_archives_are_their_own_volume() {

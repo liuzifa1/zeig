@@ -6,7 +6,8 @@ import ZeigCore
 import ZeigDesign
 import ZeigStore
 
-/// An alert's text, with the backend's own message tucked under "Details".
+/// An alert's text, with the backend's own message tucked under "Details". Already translated
+/// (`String(localized:)` at the call site): file names go in as they are.
 public struct AlertContent: Identifiable {
     public let id = UUID()
     public var title: String
@@ -25,7 +26,8 @@ public struct AlertContent: Identifiable {
 }
 
 /// The archive operations a screen offers (open, extract, test), with what they need around
-/// them: progress, asking for a password and retrying, error alerts, and recording Recent.
+/// them: progress (an overlay for opening and testing; extracting is a background job in
+/// `OperationCenter`), asking for a password and retrying, error alerts, and recording Recent.
 /// Each screen owns one and attaches `.archiveActions(_:)` to show its UI.
 @MainActor
 @Observable
@@ -83,7 +85,7 @@ public final class ArchiveActions {
                 try await service.open(url, password: password)
             }
         } catch {
-            alert = AlertContent("Can't open \(url.lastPathComponent)", error)
+            alert = AlertContent(String(localized: "Can't open \(url.lastPathComponent)"), error)
             return nil
         }
     }
@@ -100,8 +102,8 @@ public final class ArchiveActions {
         }
     }
 
-    /// Extracts several archives, each into a new folder next to it, one after another: they
-    /// share this object's progress card and password prompt, so they can't run at once.
+    /// Extracts several archives, each into a new folder next to it, one after another (each a
+    /// job of its own in the progress sheet): they share this object's password prompt.
     /// Cancel stops the rest; skipping one archive's password skips only that archive.
     public func extract(_ urls: [URL], service: ArchiveService, library: FileLibrary, recent: RecentStore) async {
         guard urls.count > 1 else {
@@ -121,7 +123,7 @@ public final class ArchiveActions {
         if folders.count == 1 {
             extracted = folders[0]
         } else if folders.count > 1 {
-            alert = AlertContent(title: "Extracted \(folders.count) archives", message: "Each one is in a new folder next to it.")
+            alert = AlertContent(title: String(localized: "Extracted \(folders.count) archives"), message: String(localized: "Each one is in a new folder next to it."))
         }
     }
 
@@ -139,7 +141,9 @@ public final class ArchiveActions {
                 } else {
                     opened = try await service.open(url, password: password)
                 }
-                return try await operation.run("Extracting \(url.lastPathComponent)…") { (progress) throws(ArchiveError) in
+                // A background job: the top bar's ring and the progress sheet show it, not an
+                // overlay, so the app stays usable.
+                return try await operation.runJob(.extracting, name: url.lastPathComponent, result: { $0 }) { (progress) throws(ArchiveError) in
                     try await service.extractToNewFolder(opened, entries: entries, password: password, progress: progress)
                 }
             }
@@ -151,7 +155,7 @@ public final class ArchiveActions {
             library.noteChange()
             return .cancelled
         } catch {
-            alert = AlertContent("Can't extract \(url.lastPathComponent)", error)
+            alert = AlertContent(String(localized: "Can't extract \(url.lastPathComponent)"), error)
             return .skipped
         }
     }
@@ -159,13 +163,13 @@ public final class ArchiveActions {
     /// Decompresses everything and reports whether it's intact.
     public func test(_ listing: ArchiveListing, password: String?, service: ArchiveService) async {
         do {
-            try await operation.run("Testing…") { (progress) throws(ArchiveError) in
+            try await operation.run(String(localized: "Testing…")) { (progress) throws(ArchiveError) in
                 try await service.test(listing, password: password, progress: progress)
             }
-            alert = AlertContent(title: "No errors found", message: "Every file in \(listing.url.lastPathComponent) decompressed and matched its checksum.")
+            alert = AlertContent(title: String(localized: "No errors found"), message: String(localized: "Every file in \(listing.url.lastPathComponent) decompressed and matched its checksum."))
         } catch .cancelled {
         } catch {
-            alert = AlertContent("\(listing.url.lastPathComponent) has errors", error)
+            alert = AlertContent(String(localized: "\(listing.url.lastPathComponent) has errors"), error)
         }
     }
 }

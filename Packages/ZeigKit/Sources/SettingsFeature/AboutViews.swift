@@ -65,7 +65,7 @@ struct BackendsView: View {
         .inlineNavigationTitle()
     }
 
-    private func backend(_ id: BackendID, version: String, role: String) -> some View {
+    private func backend(_ id: BackendID, version: String, role: LocalizedStringKey) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(id.displayName).font(.headline)
@@ -97,9 +97,10 @@ struct AboutAppView: View {
                                 if logoTaps.tap() { AppIconChanger.toggleSplash() }
                             }
                             .accessibilityLabel("\(AppInfo.displayName) logo")
-                        Text(AppInfo.displayName)
-                            .font(.headline)
                     }
+                    Spacer()
+                    Text(AppInfo.displayName)
+                        .font(.headline)
                     Spacer()
                     Text("\(AppInfo.displayName) is an open source project that aims to provide a native archive experience on iOS, with 7-Zip and libarchive doing the work.")
                         .foregroundStyle(.secondary)
@@ -157,6 +158,7 @@ struct OpenSourceView: View {
     private struct Component: Identifiable {
         let name: String
         let version: String?
+        /// Translated; the names and licenses stay as their projects write them.
         let detail: String
         let license: String
         let url: URL
@@ -166,49 +168,49 @@ struct OpenSourceView: View {
     private let components = [
         Component(
             name: "7-Zip", version: SevenZipBackend().version,
-            detail: "Igor Pavlov. Archive handlers and codecs; Zeig!'s C bridge to it (Native/zeig7z) is adapted from 7-Zip's Client7z sample and shares its license. The RAR decompression code carries the unRAR restriction: it may not be used to re-create the RAR compression algorithm. Zeig! doesn't: RAR creation is done by rars, an independent implementation.",
+            detail: String(localized: "Igor Pavlov. Archive handlers and codecs; Zeig!'s C bridge to it (Native/zeig7z) is adapted from 7-Zip's Client7z sample and shares its license. The RAR decompression code carries the unRAR restriction: it may not be used to re-create the RAR compression algorithm. Zeig! doesn't: RAR creation is done by rars, an independent implementation."),
             license: "GNU LGPL 2.1 or later, BSD 3-Clause (parts), unRAR license restriction",
             url: URL(string: "https://www.7-zip.org")!
         ),
         Component(
             name: "libarchive", version: LibArchiveBackend().version,
-            detail: "Tim Kientzle and contributors. Multi-format archive library.",
+            detail: String(localized: "Tim Kientzle and contributors. Multi-format archive library."),
             license: "BSD 2-Clause",
             url: URL(string: "https://www.libarchive.org")!
         ),
         Component(
             name: "XZ Utils (liblzma)", version: "5.8.4",
-            detail: "Lasse Collin and contributors. XZ and LZMA compression for libarchive.",
+            detail: String(localized: "Lasse Collin and contributors. XZ and LZMA compression for libarchive."),
             license: "BSD Zero Clause (0BSD)",
             url: URL(string: "https://tukaani.org/xz/")!
         ),
         Component(
             name: "Zstandard", version: "1.5.7",
-            detail: "Meta Platforms, Inc. and contributors.",
+            detail: String(localized: "Meta Platforms, Inc. and contributors."),
             license: "BSD 3-Clause",
             url: URL(string: "https://github.com/facebook/zstd")!
         ),
         Component(
             name: "LZ4", version: "1.10.0",
-            detail: "Yann Collet and contributors.",
+            detail: String(localized: "Yann Collet and contributors."),
             license: "BSD 2-Clause",
             url: URL(string: "https://github.com/lz4/lz4")!
         ),
         Component(
             name: "rars", version: RarsBackend().version,
-            detail: "bitplane and contributors. Independent RAR implementation in Rust, used to create RAR archives. Its Rust dependencies (aes, hmac, sha1, sha2, crc32fast, aho-corasick, rayon, getrandom, zeroize) are MIT / Apache 2.0.",
+            detail: String(localized: "bitplane and contributors. Independent RAR implementation in Rust, used to create RAR archives. Its Rust dependencies (aes, hmac, sha1, sha2, crc32fast, aho-corasick, rayon, getrandom, zeroize) are MIT / Apache 2.0."),
             license: "Apache 2.0",
             url: URL(string: "https://github.com/bitplane/rars")!
         ),
         Component(
             name: "UniFFI", version: "0.32.2",
-            detail: "Mozilla. Generates the Swift bindings for rars.",
+            detail: String(localized: "Mozilla. Generates the Swift bindings for rars."),
             license: "Mozilla Public License 2.0",
             url: URL(string: "https://github.com/mozilla/uniffi-rs")!
         ),
         Component(
             name: "Rust standard library", version: nil,
-            detail: "The Rust Project Developers. Linked into the rars backend.",
+            detail: String(localized: "The Rust Project Developers. Linked into the rars backend."),
             license: "MIT / Apache 2.0",
             url: URL(string: "https://www.rust-lang.org")!
         ),
@@ -245,10 +247,6 @@ struct OpenSourceView: View {
         .navigationTitle("Open Source")
         .inlineNavigationTitle()
     }
-}
-
-#Preview {
-    AboutAppView()
 }
 
 /// Counts taps that come close together: `tap()` is true on the `needed`th one. More

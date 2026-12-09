@@ -23,7 +23,7 @@ settings:
     DEVELOPMENT_TEAM: MBBPM3967F
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "0.4.0"
+    MARKETING_VERSION: "0.4.1"
     CURRENT_PROJECT_VERSION: "1"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     DEAD_CODE_STRIPPING: YES
@@ -49,6 +49,8 @@ targets:
       - path: App/Samples
         type: folder
         buildPhase: resources
+      # The Live Activity's stop button: the extension shows it, iOS runs it in the app.
+      - path: Widgets/StopArchiveJobsIntent.swift
     dependencies:
       - package: ZeigKit
         products:
@@ -61,12 +63,17 @@ targets:
           - SearchFeature
           - ArchiveFeature
           - SettingsFeature
+          - ZeigActivity
+      # The Live Activity (compressing and extracting in the Dynamic Island).
+      - target: ZeigWidgets
     info:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: "Zeig!"
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # The languages in App/Localizable.xcstrings (scripts/sync-strings.py keeps it current).
+        CFBundleLocalizations: [en, zh-Hans, ja, ko]
         LSApplicationCategoryType: public.app-category.utilities
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
@@ -91,6 +98,14 @@ targets:
         # The developer console's picture in picture needs the same mode.
         UIBackgroundModes:
           - audio
+        # Compressing and extracting show in the Dynamic Island and on the Lock Screen
+        # (OperationCenter, drawn by the ZeigWidgets extension).
+        NSSupportsLiveActivities: true
+        # zeig://operations, the Live Activity's link to the progress sheet.
+        CFBundleURLTypes:
+          - CFBundleURLName: top.kitsune.zeig
+            CFBundleURLSchemes:
+              - zeig
         # "Open in Zeig" / share sheet for archives.
         CFBundleDocumentTypes:
           - CFBundleTypeName: Archive
@@ -120,6 +135,39 @@ targets:
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
         SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
+
+  # The widget extension: only the Live Activity (Widgets/). Its Info.plist is generated.
+  ZeigWidgets:
+    type: app-extension
+    supportedDestinations: [iOS]
+    sources:
+      - path: Widgets
+        excludes:
+          - Info.plist
+      # The app's String Catalog: the Live Activity's text and the ZeigCore words it uses
+      # ("Compressing", "Stop") come from the main bundle, which here is the extension's.
+      - path: App/Localizable.xcstrings
+    dependencies:
+      - package: ZeigKit
+        products:
+          - ZeigCore
+          - ZeigActivity
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: "Zeig!"
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_NAME: ZeigWidgets
+        PRODUCT_BUNDLE_IDENTIFIER: top.kitsune.zeig.widgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
 
 schemes:
   Zeig:

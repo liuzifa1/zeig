@@ -20,14 +20,14 @@ public extension TagColor {
 
     var title: String {
         switch self {
-        case .none: "No Color"
-        case .gray: "Gray"
-        case .green: "Green"
-        case .purple: "Purple"
-        case .blue: "Blue"
-        case .yellow: "Yellow"
-        case .red: "Red"
-        case .orange: "Orange"
+        case .none: String(localized: "No Color")
+        case .gray: String(localized: "Gray", comment: "Tag color")
+        case .green: String(localized: "Green", comment: "Tag color")
+        case .purple: String(localized: "Purple", comment: "Tag color")
+        case .blue: String(localized: "Blue", comment: "Tag color")
+        case .yellow: String(localized: "Yellow", comment: "Tag color")
+        case .red: String(localized: "Red", comment: "Tag color")
+        case .orange: String(localized: "Orange", comment: "Tag color")
         }
     }
 }
@@ -68,7 +68,7 @@ struct TagDots: View {
                 }
             }
             .accessibilityElement()
-            .accessibilityLabel("Tags: " + tags.map(\.name).joined(separator: ", "))
+            .accessibilityLabel(String(localized: "Tags: \(tags.map(\.name).formatted(.list(type: .and)))"))
         }
     }
 }
@@ -118,7 +118,7 @@ struct TagSheet: View {
                     }
                 }
             }
-            .navigationTitle(urls.count == 1 ? "Tags" : "Tags for \(urls.count) Items")
+            .navigationTitle(urls.count == 1 ? String(localized: "Tags") : String(localized: "Tags for \(urls.count) Items"))
             .inlineNavigationTitle()
             .navigationDestination(isPresented: $addsTag) {
                 NewTagView { tag in apply(tag, adding: true) }

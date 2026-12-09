@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 import ZeigCore
 import ZeigDesign
 import ZeigStore
@@ -54,15 +55,29 @@ public final class FolderModel {
     /// Relative paths of folders shown expanded inline.
     public var expanded: Set<String> = []
 
-    public var isSelecting = false {
-        didSet { if !isSelecting { selection = [] } }
+    /// Every change animates, wherever it comes from (Select, Done, the list's two-finger drag,
+    /// an action that ends selecting): the rows' circles slide in and out, and the bar's
+    /// back/forward and ⋯ turn into Select All and ✓ and back.
+    public var isSelecting: Bool {
+        get { selecting }
+        set {
+            guard newValue != selecting else { return }
+            withAnimation(Self.selectingAnimation) { selecting = newValue }
+        }
     }
+    private var selecting = false {
+        didSet { if !selecting { selection = [] } }
+    }
+    static let selectingAnimation = Animation.topBar
     public var selection: Set<FileItem.ID> = []
 
     // Sheets, alerts and pushes the list presents.
     public var isImporting = false
     /// Recent's Clear Recent, from the + menu; the Recent tab asks first.
     public var isConfirmingClear = false
+    /// Files waiting for Delete to be confirmed: deleting can't be undone, so every way to it
+    /// (long-press menu, swipe, selection toolbar) asks first, and `delete` runs on the answer.
+    public var confirmingDelete: [FileItem]?
     public var isCreatingFolder = false
     public var packSources: PackSources?
     /// The item whose name is being edited in place (its row or tile shows a field).
@@ -175,7 +190,7 @@ public final class FolderModel {
             for entry in recent.entries {
                 guard let item = library.item(atRelativePath: entry.relativePath) else { continue }
                 let when = entry.date.formatted(.relative(presentation: .named, unitsStyle: .wide))
-                add(item, depth: 0, detail: "\(entry.action.label) \(when)", section: RecentDay.title(for: entry.date, now: now))
+                add(item, depth: 0, detail: entry.action.detail(when), section: RecentDay.title(for: entry.date, now: now))
             }
         case .folder(let folder):
             for item in sort.sorted(library.contents(of: folder)) { add(item, depth: 0) }
@@ -230,7 +245,7 @@ public final class FolderModel {
     /// A kind list's second line: where the item is, then its size ("In Photos · 2 MB").
     static func whereDetail(_ item: FileItem) -> String {
         let folder = (item.relativePath as NSString).deletingLastPathComponent
-        let place = folder.isEmpty ? "In Zeig!" : "In \(folder)"
+        let place = folder.isEmpty ? String(localized: "In Zeig!") : String(localized: "In \(folder)", comment: "Where a file is: In Photos")
         return item.isDirectory ? place : "\(place) · \(item.size.formattedByteCount)"
     }
 
@@ -246,12 +261,11 @@ public final class FolderModel {
             recent.move(item.relativePath, to: newPath)
             if item.isDirectory { folderMoved(from: item.relativePath, to: newPath) }
         } catch {
-            actions.alert = AlertContent(title: "Can't rename", message: error.localizedDescription)
+            actions.alert = AlertContent(title: String(localized: "Can't rename"), message: error.localizedDescription)
         }
     }
 
-    /// Deletes right away, from the long-press menu, a swipe or the selection toolbar. No
-    /// confirmation anywhere, as in Files: deleting is already a deliberate step.
+    /// Deletes for good, once `confirmingDelete` has been answered.
     public func delete(_ items: [FileItem], library: FileLibrary, recent: RecentStore) {
         do {
             try library.delete(items.map(\.url))
@@ -259,7 +273,7 @@ public final class FolderModel {
             ZeigLog.info("files", "deleted \(items.count) item(s)")
             isSelecting = false
         } catch {
-            actions.alert = AlertContent(title: "Can't delete", message: error.localizedDescription)
+            actions.alert = AlertContent(title: String(localized: "Can't delete"), message: error.localizedDescription)
         }
     }
 
@@ -273,7 +287,7 @@ public final class FolderModel {
             isSelecting = false
             renaming = library.item(for: created)
         } catch {
-            actions.alert = AlertContent(title: "Can't create the folder", message: error.localizedDescription)
+            actions.alert = AlertContent(title: String(localized: "Can't create the folder"), message: error.localizedDescription)
         }
     }
 
@@ -295,9 +309,9 @@ public final class FolderModel {
     /// The subtitle under the title: "3 items · 12 MB", or Recent's "12 files".
     public var summary: String {
         let items = topLevelItems
-        if listsRecent { return items.count == 1 ? "1 file" : "\(items.count) files" }
+        if listsRecent { return items.count == 1 ? String(localized: "1 file") : String(localized: "\(items.count) files") }
         let size = items.filter { !$0.isDirectory }.reduce(UInt64(0)) { $0.addingSaturating($1.size) }
-        let count = items.count == 1 ? "1 item" : "\(items.count) items"
+        let count = items.count == 1 ? String(localized: "1 item") : String(localized: "\(items.count) items")
         return size > 0 ? "\(count) · \(size.formattedByteCount)" : count
     }
 
@@ -305,7 +319,7 @@ public final class FolderModel {
     public func title(libraryRoot: URL) -> String {
         switch source {
         case .folder(let url): LibraryRoute.folder(url ?? libraryRoot).title(libraryRoot: libraryRoot)
-        case .recent: "Recent"
+        case .recent: String(localized: "Recent")
         case .kind(let kind): kind.title
         case .tag(let name): name
         }

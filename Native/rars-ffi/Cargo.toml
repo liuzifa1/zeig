@@ -25,7 +25,7 @@ path = "src/bin/uniffi-bindgen.rs"
 
 [dependencies]
 # Pinned exactly: rars is young and its API still moves between minor versions.
-rars = "=0.12.3"
+rars = "=0.13.3"
 uniffi = { version = "0.32.2", features = ["cli"] }
 thiserror = "2"
 

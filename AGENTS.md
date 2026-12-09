@@ -17,6 +17,7 @@ module), plus the native code under `Native/`.
 Native/scripts/build-all.sh              # once after cloning, and after any change under Native/
 xcodegen generate                        # after changing project.yml or adding/removing files under App/
 Samples/make-samples.sh                  # after changing anything in Samples/ (rewrites App/Samples)
+scripts/sync-strings.py                  # after changing UI text, once the app is built (updates App/Localizable.xcstrings)
 xcodebuild -project Zeig.xcodeproj -scheme Zeig -destination 'generic/platform=iOS Simulator' build
 swift test --package-path Packages/ZeigKit --scratch-path "$TMPDIR/zeigkit-build"
 CARGO_TARGET_DIR=~/Library/Caches/Zeig/native/cargo cargo test --manifest-path Native/rars-ffi/Cargo.toml --lib
@@ -34,15 +35,17 @@ CARGO_TARGET_DIR=~/Library/Caches/Zeig/native/cargo cargo test --manifest-path N
 
 | Module | Owns | May import |
 |---|---|---|
-| `ZeigCore` | `ArchiveFormat`, `FormatDetector`, `BackendRouter` + `BackendCapabilities` (the routing rule), `ArchiveBackend` protocol, `ArchiveEntry`, `ArchiveContents`/`ArchiveInfo`/`ArchiveStatistics`, `ArchiveError`, `PackRequest`, `FormatOptions` (advanced settings), `GuideTopic` (explanations), `GuideDemo` + plans (the guide's Try it arithmetic), `ArchiveTree`, `FileNaming`, `NavigationHistory` (back/forward), `ZeigLog` (developer console log), `NativeOutputCapture`, `PictureInPictureState`, `PlayQueue` (the audio player's order), `PlayerIdleRule` (when the player goes away by itself), `TopBarButtons` (when the console and Now Playing buttons come in) | Foundation |
+| `ZeigCore` | `ArchiveFormat`, `FormatDetector`, `BackendRouter` + `BackendCapabilities` (the routing rule), `ArchiveBackend` protocol, `ArchiveEntry`, `ArchiveContents`/`ArchiveInfo`/`ArchiveStatistics`, `ArchiveError`, `PackRequest`, `FormatOptions` (advanced settings), `GuideTopic` (the App Guide's and Format Guide's explanations, in titled sections), `GuideDemo` + plans (the guide's Try it arithmetic), `ArchiveTree`, `FileNaming`, `NavigationHistory` (back/forward), `ZeigLog` (developer console log), `NativeOutputCapture`, `PictureInPictureState`, `PlayQueue` (the audio player's order), `PlayerIdleRule` (when the player goes away by itself), `TopBarButtons` (when the progress ring, Now Playing and console buttons come and go), `TransferEstimate` + `OperationActivityState` (a job's speed and time left; all jobs as one for the Live Activity), `TestData` (Developer's test archives) | Foundation |
 | `ZeigBackends` | `SevenZipBackend`, `LibArchiveBackend`, `RarsBackend`, `ArchiveService` (routing, fallback, background work, rars check) | ZeigCore, CSevenZip, CLibArchive, ZeigRars |
 | `ZeigRars` | UniFFI's **generated** Swift for rars. Never edit; run `build-rars.sh`. | ZeigRarsFFI |
 | `ZeigStore` | `AppSettings`, `FileLibrary` (the app folder), `RecentStore`, `RecentDay`, `StorageReport` (Settings › Storage), `FileSort`/`FileViewStyle`/`FileKind` (⋯ menu, Browse's Kinds), `FileTag`/`TagAttribute`/`TagStore` (tags); `FileLibrary.addSamples` (the sample files) | ZeigCore |
-| `ZeigDesign` | `PageHeader`, glass helpers (from HNReader), `ScopeSwitcher`, `LargeTitleItem`, `FileIcon`, `FileThumbnail`, `ExperimentalBadge` (Font Lab only), `OperationModel`/`OperationOverlay`, `AudioPlayer` + `AudioPlayerView` + `NowPlayingButton` (folder audio, background play), `FontTheme` (Font Lab roles), `ConsoleView` + `ConsolePictureInPicture` (developer console), `hidesTabBar`, `keepsSwipeBack`, `showSettings`/`showConsole` | ZeigCore |
-| `ArchiveFeature` | Navigation and the screens every tab pushes: `LibraryRoute`, `LibraryNavigator` (path + back/forward, one per tab), `LibraryStack`/`LibraryDestination`, `libraryTopBar` (every screen's bar and ⋯ menu), `FolderModel`/`FolderContent`/`FolderView`/`FolderMenu` (Files-style list or icons), `fileActions` (shared by every file list), `FileMenu`, `SelectionToolbar`, `TagSheet`/`TagDot`, `FileInfoSheet`, `filePreview` (every file preview, a sheet), `RenameField` (rename in place), `FilePasteboard`, `ArchiveView`, `PackSheet`, guide views, `ArchiveActions` | ZeigCore, ZeigBackends, ZeigStore, ZeigDesign |
+| `ZeigDesign` | `PageHeader`, glass helpers (from HNReader), `ScopeSwitcher`, `LargeTitleItem`, `FileIcon`, `FileThumbnail`, `ExperimentalBadge` (Font Lab only), `OperationModel`/`OperationOverlay`, `OperationCenter` + `OperationsButton` + `OperationsSheet` (background compress/extract jobs: the top bar's ring, the progress sheet, the Live Activity), `AudioPlayer` + `AudioPlayerView` + `NowPlayingButton` (folder audio, background play), `FontTheme` (Font Lab roles), `ConsoleView` + `ConsolePictureInPicture` (developer console), `TopBarCover` + `coversTopBar()` (a sheet is up: the top bar's buttons wait), `hidesTabBar`, `keepsSwipeBack`, `showSettings`/`showConsole` | ZeigCore, ZeigActivity |
+| `ZeigActivity` | `ArchiveActivityAttributes` (the Live Activity's attributes, shared with the `Widgets/` extension), `ArchiveActivityActions` (what its stop button reaches in the app) | ZeigCore, ActivityKit |
+| `ArchiveFeature` | Navigation and the screens every tab pushes: `LibraryRoute`, `LibraryNavigator` (path + back/forward, one per tab), `LibraryStack`/`LibraryDestination`, `libraryTopBar` (every screen's bar and ⋯ menu), `FolderModel`/`FolderContent`/`FolderView`/`FolderMenu` (Files-style list or icons), `fileActions` (shared by every file list), `FileMenu`, `SelectionToolbar`, `TagSheet`/`TagDot`, `FileInfoSheet`, `filePreview` (every file preview, a sheet), `RenameField` (rename in place), `FilePasteboard`, `ArchiveView`, `PackSheet`, guide views (`AppGuideView`, `FormatGuideView`), `ArchiveActions` | ZeigCore, ZeigBackends, ZeigStore, ZeigDesign |
 | `BrowseFeature` / `RecentFeature` / `SearchFeature` | One tab each; Browse also has the Browse page and the wide layout's `LibrarySidebar` (with Edit Sidebar) | the above + ArchiveFeature |
-| `SettingsFeature` | Settings sheet, Storage, Backends, Developer (console, Font Lab), About (with the icon easter egg) / Privacy / Open Source, `WelcomeView` | the above + ArchiveFeature |
-| `App/` | Entry point; the tab bar or sidebar layout and the navigators above both; "Open in Zeig"; the first-launch welcome | everything |
+| `SettingsFeature` | Settings sheet, Storage, Backends, Developer (console, Font Lab, test archives), About (with the icon easter egg) / Privacy / Open Source, `WelcomeView` | the above + ArchiveFeature |
+| `App/` | Entry point; the tab bar or sidebar layout and the navigators above both; "Open in Zeig"; the first-launch welcome; the progress sheet and `zeig://operations` | everything |
+| `Widgets/` | The widget extension `ZeigWidgets`: only the Live Activity (`ArchiveActivityWidget`, laid out like Safari's downloads), and `StopArchiveJobsIntent` (also compiled into the app) | ZeigActivity, ZeigCore |
 | `CSevenZip`, `CLibArchive`, `ZeigRarsFFI` | Binary targets built by `Native/scripts` | — |
 
 Dependencies only point downwards. Feature modules don't import each other (except
@@ -75,11 +78,15 @@ ArchiveFeature, as listed). `Package.swift` is the source of truth; keep this ta
   "rars", except in Backends, Open Source and Developer.
 - **Top bar:** every screen in a stack uses `.libraryTopBar(title:subtitle:menu:)`: back and
   forward in one capsule (the system back button is hidden; `keepsSwipeBack` keeps the swipe), a
-  large title that collapses on scroll over the soft edge, Now Playing (while the player has
-  something loaded) and the console (developer mode) each in a capsule of their own
-  (`RootView` hands them down as `topBarButtons` and animates them in once the sheet that
-  switched them on has closed; the items have ids, or the bar matches them by position and a new
-  one takes over its neighbor's slot), and
+  large title that collapses on scroll over the soft edge, the progress ring (while something is
+  compressed or extracted), Now Playing (while the player has something loaded) and the console
+  (developer mode) each in a capsule of their own
+  (`RootView` hands them down as `topBarButtons`, changed only while no sheet covers the bar:
+  every sheet's content gets `.coversTopBar()`, or a button changed behind it pops in or vanishes
+  unseen; the bar animates them itself with `.animation(.topBar, value:)`, never `withAnimation`
+  or a delay at the call site, since a change made as a sheet goes away carries no animation;
+  Select ↔ ✓ uses the same `Animation.topBar`; the items have ids, or the bar matches
+  them by position and a new one takes over its neighbor's slot), and
   one ⋯ menu whose items depend on the screen, with Settings added at the end. Extra rows under the bar go in
   `.pinnedTopBar { … }` (Search's switch, the archive's Extract All). No + or gear buttons of
   their own. `PageHeader` stays in ZeigDesign, unused by the tabs.
@@ -97,7 +104,9 @@ ArchiveFeature, as listed). `Package.swift` is the source of truth; keep this ta
   selecting, `SelectionToolbar` (a `.bottomBar` toolbar) replaces the tab bar. Moving goes
   through the system's move sheet (`fileMover`). Don't put
   `Button`s or `NavigationLink`s in rows: a `Button` row takes the long press and the menu never
-  appears. Selecting is the list's edit mode, mirrored by `FolderModel.isSelecting`.
+  appears. Selecting is the list's edit mode, mirrored by `FolderModel.isSelecting`, which
+  animates every change: set it plainly, and the circles, the bar's Select All/✓
+  (`TopBarSelection`) and the selection toolbar come and go together, both ways.
 - **Previews are sheets:** open a file with `.filePreview($url)` (Quick Look in a sheet with ×
   and Share), never `.quickLookPreview` (a full-screen cover). Audio the player takes goes to
   `AudioPlayer.play`, which opens the player's own half-height sheet; a song from inside an
@@ -105,17 +114,35 @@ ArchiveFeature, as listed). `Package.swift` is the source of truth; keep this ta
   a minimized player comes back through the top bar's Now Playing button.
 - **Renaming happens in place** (`FolderModel.renaming` → the row's or tile's `RenameField`),
   like Files: no rename alert.
-- **Sheets close with × at the top left** (`.cancellationAction`, `xmark`), not Done.
+- **Sheets close with × at the top left** (`.cancellationAction`, `xmark`), not Done. Task
+  sheets use icons too: × to cancel, ✓ (`checkmark`, `.confirmationAction`) for the verb.
+- **Compressing and extracting are background jobs** (`OperationModel.runJob` →
+  `OperationCenter`): no overlay; the top bar's ring, the progress sheet and the Live Activity
+  show them. A sheet that starts one closes at once; report its errors with
+  `OperationCenter.shared.post`. Opening and testing still use the overlay (`run`); getting a
+  file out of an archive to preview it shows a ring on its row instead (`ArchiveModel.previewing`).
 - **Swipe actions that ask first don't use `role: .destructive`**: that role removes the row at
   once, and removing it again after the confirmation crashes the list ("invalid number of
   items"). Use `.tint(.red)`. A destructive role is fine only when the data goes immediately.
-  Deleting files never asks (`FolderModel.delete`, like Files), so the file list's swipe uses it.
+  Deleting files asks first (`FolderModel.confirmingDelete`; it can't be undone), so the file
+  list's swipe uses `.tint(.red)`.
 - **Fonts:** text in lists, headers and guides uses `@Environment(\.fontTheme)`
   (`fonts.font(.fileName)`, `.title`, `.subtitle`, `.indicator`, `.guide`) so the Font Lab applies
   everywhere. The theme is set at the app's root so sheets get it too.
 - **Logging:** engines and the router log through `ZeigLog` (shown by the developer console).
   Log decisions, timings and errors; never passwords or file contents.
 - **UI text:** sentence case, short, plain. Say what happens, not how it works.
+- **Translations (en, zh-Hans, ja, ko):** one String Catalog, `App/Localizable.xcstrings`, for
+  the app, the widget extension (which compiles it too) and every module: they look text up in
+  the main bundle, so no `bundle:` arguments. Literals in `Text`, `Button`, `Label`… are
+  translated as they are. Text held as a `String` (titles, alerts, subtitles, anything a model
+  builds) must be `String(localized:)` where it's made, or a `String.LocalizationValue`
+  parameter that the type translates (`GuideTopic`, `FormatOption`); a plain `"…"` there stays
+  English. Whole sentences with interpolation (`"Delete “\(name)”?"`), never glued pieces, since
+  word order differs (`OperationKind.doing`, `RecentEntry.Action.detail`). File names, format
+  names and log messages aren't translated. After changing text: build, run
+  `scripts/sync-strings.py`, and translate what it reports into all three languages. Check a
+  language with `simctl launch … -AppleLanguages "(ja)"`.
 - **Accessibility:** every icon-only button gets an `accessibilityLabel`.
 
 ## Native code
@@ -221,6 +248,24 @@ it, and a `differences(…)` message so failures say what differs.
   and padding adds to what's left, so it lands differently per device.
 - Hiding the system back button (for our back/forward) also turns off the edge swipe back.
   `LibraryStack` puts it back with `keepsSwipeBack()`.
+
+- The Live Activity (`ArchiveActivityAttributes`, drawn by `Widgets/`) only shows outside the
+  app: in the Dynamic Island and on the Lock Screen. iOS lets the app start one only while it's on
+  screen, so `OperationCenter` starts it with the first job. The extension has its own bundle ID
+  (`top.kitsune.zeig.widgets`), which a device build has to register (automatic signing in Xcode;
+  ask before `-allowProvisioningUpdates`). Its stop button is an App Intent
+  (`Widgets/StopArchiveJobsIntent.swift`) compiled into both targets: the extension names it, iOS
+  runs it in the app, and it reaches the jobs through `ArchiveActivityActions`. With no job
+  running (iOS ended the app mid-job) the button takes the leftover activity away. Updates carry
+  a stale date (`freshFor`, kept fresh by a `heartbeat`): once iOS suspends the app in the
+  background they stop, and the activity says the job is paused. The sample files finish too
+  fast to see it: use Developer › Make Test Archive. An overloaded Mac (several simulators,
+  heavy swapping) can starve the app so it misses the background-time expiry and iOS kills it
+  (`0x2182BAD2`): shut down the simulators you aren't using before judging that.
+- iCloud's Optimize Mac Storage can turn files in the checkout into cloud-only placeholders
+  (`ls -lO` says `dataless`; `find … -flags +dataless` lists them), including
+  `Packages/ZeigKit/Frameworks`. Builds and `grep -r` then hang instead of failing. Get them
+  downloaded (Finder › Download Now) before building.
 
 ## Don't
 

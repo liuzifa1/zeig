@@ -58,7 +58,7 @@ public struct WelcomeView: View {
             .padding(.horizontal, 36)
             .padding(.top, 20)
             .padding(.bottom, 28)
-            .navigationTitle("\(page.number)/\(Page.allCases.count)")
+            .navigationTitle(Text(verbatim: "\(page.number)/\(Page.allCases.count)"))
             .inlineNavigationTitle()
         }
         .presentationDetents([.large])
@@ -143,7 +143,7 @@ public struct WelcomeView: View {
         }
     }
 
-    private func primaryButton(_ title: String, action: @escaping () -> Void) -> some View {
+    private func primaryButton(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
                 .font(.headline)
@@ -181,8 +181,8 @@ private struct WelcomePrimaryButtonStyle: ViewModifier {
 /// One page, as Filz! lays it out: the symbol large in the accent color, centred in a 210 pt
 /// band, then the title and the message, left-aligned, at most 520 wide.
 private struct WelcomePageLayout<Symbol: View>: View {
-    let title: String
-    let message: String
+    let title: LocalizedStringKey
+    let message: LocalizedStringKey
     @ViewBuilder let symbol: Symbol
 
     var body: some View {

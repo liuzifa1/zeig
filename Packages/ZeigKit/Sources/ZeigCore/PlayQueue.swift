@@ -25,7 +25,7 @@ public struct PlayQueue: Equatable, Sendable {
     public var hasPrevious: Bool { index > 0 }
 
     /// "2 of 7".
-    public var position: String { "\(index + 1) of \(tracks.count)" }
+    public var position: String { String(localized: "\(index + 1) of \(tracks.count)", comment: "Track position in the queue: 2 of 7") }
 
     /// Goes on to the next track; `false` at the end (the queue stays on the last one).
     @discardableResult

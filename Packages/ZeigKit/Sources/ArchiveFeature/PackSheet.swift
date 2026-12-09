@@ -9,7 +9,7 @@ import ZeigStore
 /// the full one.
 struct PackSheet: View {
     let sources: PackSources
-    /// Called after the archive was written (the folder leaves selection mode).
+    /// Called when creating starts and the sheet closes (the folder leaves selection mode).
     let onCreated: () -> Void
 
     @Environment(AppSettings.self) private var settings
@@ -24,8 +24,7 @@ struct PackSheet: View {
     @State private var showsPassword = false
     @State private var advanced: [String: String] = [:]
     @State private var guide: GuideTopic?
-    @State private var actions = ArchiveActions()
-    @State private var verificationFailure: String?
+    @State private var isCreating = false
     @State private var showsRarNote = false
     @State private var loaded = false
 
@@ -41,7 +40,7 @@ struct PackSheet: View {
                         ForEach(CompressionLevel.allCases) { Text($0.displayName).tag($0) }
                     }
                     explanation(
-                        level == .store ? "Copies files as they are. Best for photos and videos." : "Higher levels are smaller but slower.",
+                        level == .store ? String(localized: "Copies files as they are. Best for photos and videos.") : String(localized: "Higher levels are smaller but slower."),
                         topic: "compression-level"
                     )
                 }
@@ -51,20 +50,17 @@ struct PackSheet: View {
             .navigationTitle("New Archive")
             .inlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                        .accessibilityLabel("Cancel")
+                }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Create") { Task { await create() } }
+                    Button("Create", systemImage: "checkmark", action: create)
+                        .accessibilityLabel("Create")
                         .disabled(!canCreate)
                 }
             }
             .guideSheet($guide)
-            .alert("7-Zip couldn't read the archive back", isPresented: Binding(get: { verificationFailure != nil }, set: { if !$0 { verificationFailure = nil } })) {
-                Button("OK", role: .cancel) { finish() }
-            } message: {
-                Text("Zeig! checks every RAR archive it makes with 7-Zip, and this check failed, so other apps may not open it. It has been kept so you can try it; your original files weren't changed.\n\n\(verificationFailure ?? "")")
-            }
-            .archiveActions(actions)
-            .interactiveDismissDisabled(actions.operation.isRunning)
         }
         .onAppear(perform: loadDefaults)
         .onChange(of: format) { _, new in
@@ -107,10 +103,10 @@ struct PackSheet: View {
                 }
             }
             if format == .rar {
-                explanation("Some RAR apps, older ones especially, may not open every archive fully. Keep the originals of important files.", topic: "rar-creation")
+                explanation(String(localized: "Some RAR apps, older ones especially, may not open every archive fully. Keep the originals of important files."), topic: "rar-creation")
             } else if format.isSingleFile {
                 explanation(
-                    singleFileProblem ?? "Compresses one file, without folders.",
+                    singleFileProblem ?? String(localized: "Compresses one file, without folders."),
                     topic: "single-file",
                     warning: singleFileProblem != nil
                 )
@@ -167,12 +163,12 @@ struct PackSheet: View {
 
     private var formatSummary: String {
         switch format {
-        case .zip: "Opens everywhere, no extra app needed."
-        case .sevenZip: "Smaller than ZIP; needs 7-Zip or a similar app to open."
-        case .tarGzip, .tarXz, .tarBzip2, .tarZstd, .tarLz4: "The usual format on Mac and Linux. Can't be encrypted."
-        case .tar: "Packs files without compressing them."
-        case .iso: "A disc image that computers can mount like a drive."
-        default: "Opens in most archive apps."
+        case .zip: String(localized: "Opens everywhere, no extra app needed.")
+        case .sevenZip: String(localized: "Smaller than ZIP; needs 7-Zip or a similar app to open.")
+        case .tarGzip, .tarXz, .tarBzip2, .tarZstd, .tarLz4: String(localized: "The usual format on Mac and Linux. Can't be encrypted.")
+        case .tar: String(localized: "Packs files without compressing them.")
+        case .iso: String(localized: "A disc image that computers can mount like a drive.")
+        default: String(localized: "Opens in most archive apps.")
         }
     }
 
@@ -180,11 +176,13 @@ struct PackSheet: View {
         let isFolder = sources.urls.first.map { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true } ?? false
         guard sources.urls.count != 1 || isFolder else { return nil }
         let tarVersion = ArchiveFormat.allCases.first { FormatDetector.compressor(of: $0) == format }
-        return "\(format.displayName) holds exactly one file." + (tarVersion.map { " For folders, use \($0.displayName)." } ?? "")
+        let name = format.displayName
+        return tarVersion.map { String(localized: "\(name) holds exactly one file. For folders, use \($0.displayName).") }
+            ?? String(localized: "\(name) holds exactly one file.")
     }
 
     private var canCreate: Bool {
-        !stem.trimmingCharacters(in: .whitespaces).isEmpty && !actions.operation.isRunning
+        !stem.trimmingCharacters(in: .whitespaces).isEmpty && !isCreating
             && !(format.isSingleFile && singleFileProblem != nil)
     }
 
@@ -197,7 +195,12 @@ struct PackSheet: View {
         stem = FileNaming.split(FileNaming.archiveName(for: sources.urls, format: .zip)).stem
     }
 
-    private func create() async {
+    /// Closes the sheet at once and creates the archive as a background job (the top bar's
+    /// ring, the progress sheet, the Live Activity). What went wrong, if anything, comes up as
+    /// an alert from `OperationCenter`, since this sheet is gone by then.
+    private func create() {
+        guard !isCreating else { return }
+        isCreating = true
         let name = stem.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "/", with: "-")
         let destination = FileNaming.unique(sources.folder.appendingPathComponent(name + "." + format.fileExtension))
         let request = PackRequest(
@@ -205,27 +208,31 @@ struct PackSheet: View {
             password: password, advanced: advanced
         )
         let service = ArchiveService(settings: settings.routing)
-        do {
-            let result = try await actions.operation.run("Creating \(destination.lastPathComponent)…") { (progress) throws(ArchiveError) in
-                try await service.create(request, progress: progress)
-            }
-            settings.remember(advanced, for: format)
-            library.noteChange()
-            if let first = result.files.first { recent.record(library.relativePath(of: first), .created) }
-            if case .failed(let error) = result.verification {
-                verificationFailure = error.detail ?? error.message
-            } else {
-                finish()
-            }
-        } catch .cancelled {
-        } catch {
-            actions.alert = AlertContent("Can't create the archive", error)
-        }
-    }
-
-    private func finish() {
+        let operation = OperationModel()
+        let (settings, library, recent, format, advanced) = (settings, library, recent, format, advanced)
+        settings.remember(advanced, for: format)
         onCreated()
         dismiss()
+        Task {
+            do throws(ArchiveError) {
+                let result = try await operation.runJob(.compressing, name: destination.lastPathComponent, result: { $0.files.first }) { (progress) throws(ArchiveError) in
+                    try await service.create(request, progress: progress)
+                }
+                library.noteChange()
+                if let first = result.files.first { recent.record(library.relativePath(of: first), .created) }
+                if case .failed(let error) = result.verification {
+                    OperationCenter.shared.post(
+                        String(localized: "7-Zip couldn't read the archive back"),
+                        String(localized: "Zeig! checks every RAR archive it makes with 7-Zip, and this check failed, so other apps may not open it. It has been kept so you can try it; your original files weren't changed.")
+                            + "\n\n" + (error.detail ?? error.message)
+                    )
+                }
+            } catch .cancelled {
+                library.noteChange()
+            } catch {
+                OperationCenter.shared.post(String(localized: "Can't create \(destination.lastPathComponent)"), error.detail.map { error.message + "\n\n" + $0 } ?? error.message)
+            }
+        }
     }
 }
 
@@ -269,7 +276,7 @@ private struct PackAdvancedSettings: View {
             }
             // Only the control: the explanation and its ⓘ stay usable.
             .disabled(disabled)
-            GuideExplanation(text: disabled ? "Needs a password. " + option.summary : option.summary, topic: option.guide, guide: $guide)
+            GuideExplanation(text: disabled ? String(localized: "Needs a password.") + " " + option.summary : option.summary, topic: option.guide, guide: $guide)
         }
     }
 }
@@ -283,7 +290,9 @@ private struct GuideExplanation: View {
     @Environment(\.fontTheme) private var fonts
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
+        // Centered on the whole text, not its first line, so the ⓘ sits beside a long
+        // explanation rather than above its middle.
+        HStack(alignment: .center) {
             Text(text)
                 .font(fonts.font(.guide))
                 .foregroundStyle(warning ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
@@ -305,7 +314,12 @@ private extension View {
         sheet(item: guide) { topic in
             NavigationStack {
                 GuideTopicView(topic: topic)
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { guide.wrappedValue = nil } } }
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Close", systemImage: "xmark") { guide.wrappedValue = nil }
+                                .accessibilityLabel("Close")
+                        }
+                    }
             }
         }
     }

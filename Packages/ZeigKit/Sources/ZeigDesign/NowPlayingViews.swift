@@ -29,6 +29,9 @@ public struct NowPlayingButton: View {
         } primaryAction: {
             player.isShowingPlayer = true
         }
+        // Blue, like the progress ring beside it: both say something is going on. The bar
+        // takes its items' color from the tint; a foreground style on the label is ignored.
+        .tint(.blue)
         .accessibilityLabel("Now Playing")
         .accessibilityValue(player.title)
         .accessibilityHint("Opens the player")
@@ -193,7 +196,7 @@ public struct AudioPlayerView: View {
 
     /// "128 kbps".
     static func bitRate(_ bitsPerSecond: Double) -> String {
-        "\(Int((bitsPerSecond / 1000).rounded())) kbps"
+        String(localized: "\(Int((bitsPerSecond / 1000).rounded())) kbps")
     }
 }
 

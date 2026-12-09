@@ -86,10 +86,10 @@ public enum FileKind: Hashable, Sendable {
 
     public var title: String {
         switch self {
-        case .archives: "Archives"
+        case .archives: String(localized: "Archives")
         case .format(let format): format.displayName
-        case .folders: "Folders"
-        case .otherFiles: "Other Files"
+        case .folders: String(localized: "Folders")
+        case .otherFiles: String(localized: "Other Files")
         }
     }
 

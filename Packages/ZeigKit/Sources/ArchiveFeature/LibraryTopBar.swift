@@ -38,29 +38,45 @@ public extension View {
     ///   every screen, the stack's root too;
     /// - a large title that becomes inline as the content scrolls up, over the soft scroll-edge
     ///   blur, with `subtitle` under it (iOS 26+);
-    /// - at the trailing side, each in a capsule of its own: Now Playing while the audio player
-    ///   has something loaded (it reopens the minimized player), then the console in developer
-    ///   mode (`topBarButtons`, which animates them in);
+    /// - at the trailing side, each in a capsule of its own: the progress ring while something
+    ///   is being compressed or extracted (it opens the progress sheet), Now Playing while the
+    ///   audio player has something loaded (it reopens the minimized player), then the console
+    ///   in developer mode (`topBarButtons`; the bar animates them with `Animation.topBar`);
     /// - one ⋯ menu at the trailing side: `menu` (what this screen offers), then Settings
     ///   unless it's in the sidebar.
     ///
-    /// While `isSelecting`, the screen's own Select All and Done take the bar instead.
-    /// `showsMenu: false` leaves the ⋯ out (Search: nothing there to offer yet).
+    /// While `selecting`, Select All takes back/forward's place and ✓ the ⋯'s (and the
+    /// optional buttons go), animated by whoever changes it (`FolderModel.isSelecting`).
+    /// `showsMenu: false` leaves the ⋯ out (Search beside the sidebar: nothing to offer).
     func libraryTopBar<Menu: View>(
         title: String,
         subtitle: String? = nil,
-        isSelecting: Bool = false,
+        selecting: TopBarSelection? = nil,
         showsMenu: Bool = true,
         @ViewBuilder menu: () -> Menu
     ) -> some View {
-        modifier(LibraryTopBar(title: title, subtitle: subtitle, isSelecting: isSelecting, showsMenu: showsMenu, menu: menu()))
+        modifier(LibraryTopBar(title: title, subtitle: subtitle, selecting: selecting, showsMenu: showsMenu, menu: menu()))
+    }
+}
+
+/// The top bar while selecting or editing: Select All (or Deselect All) at the leading side
+/// when `toggleAll` is set, ✓ Done at the trailing side.
+public struct TopBarSelection {
+    public var allSelected: Bool
+    public var toggleAll: (@MainActor () -> Void)?
+    public var done: @MainActor () -> Void
+
+    public init(allSelected: Bool = false, toggleAll: (@MainActor () -> Void)?, done: @escaping @MainActor () -> Void) {
+        self.allSelected = allSelected
+        self.toggleAll = toggleAll
+        self.done = done
     }
 }
 
 private struct LibraryTopBar<Menu: View>: ViewModifier {
     let title: String
     let subtitle: String?
-    let isSelecting: Bool
+    let selecting: TopBarSelection?
     let showsMenu: Bool
     let menu: Menu
     @Environment(\.libraryLayout) private var layout
@@ -77,7 +93,19 @@ private struct LibraryTopBar<Menu: View>: ViewModifier {
             .navigationBarBackButtonHidden(true)
             .softTopScrollEdge()
             .toolbar {
-                if !isSelecting {
+                if let selecting {
+                    // The same ids as back/forward's neighbor and the ⋯, so the bar turns one
+                    // into the other rather than dropping one and adding the other.
+                    if let toggleAll = selecting.toggleAll {
+                        ToolbarItem(id: "leading", placement: .topBarLeading) {
+                            Button(selecting.allSelected ? "Deselect All" : "Select All", action: toggleAll)
+                        }
+                    }
+                    ToolbarItem(id: "more", placement: .confirmationAction) {
+                        Button("Done", systemImage: "checkmark", action: selecting.done)
+                            .accessibilityLabel("Done")
+                    }
+                } else {
                     if let showSidebar {
                         ToolbarItem(placement: .topBarLeading) {
                             Button("Show Sidebar", systemImage: "sidebar.left") { showSidebar() }
@@ -90,6 +118,13 @@ private struct LibraryTopBar<Menu: View>: ViewModifier {
                     // Playing coming in took over the console's slot and the console came back as
                     // if new. A new button grows out of the button to its right: Now Playing out
                     // of the console when it's there, out of the ⋯ when it isn't.
+                    if buttons.operations {
+                        ToolbarItem(id: "operations", placement: .primaryAction) {
+                            OperationsButton()
+                                .transition(.scale.combined(with: .opacity))
+                        }
+                        StandaloneSpacer()
+                    }
                     if buttons.nowPlaying {
                         ToolbarItem(id: "nowPlaying", placement: .primaryAction) {
                             NowPlayingButton()
@@ -117,6 +152,9 @@ private struct LibraryTopBar<Menu: View>: ViewModifier {
                     }
                 }
             }
+            // The bar animates its own buttons, however they changed (a job ending, a sheet
+            // going away): `RootView` just sets them.
+            .animation(.topBar, value: buttons)
         #else
         content.navigationTitle(title)
         #endif

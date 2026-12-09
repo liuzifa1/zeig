@@ -71,15 +71,15 @@ public enum ArchiveFormat: String, CaseIterable, Sendable, Codable, Identifiable
         case .lz4: "LZ4"
         case .lzip: "Lzip"
         case .lzma: "LZMA"
-        case .compress: "Unix compress (.Z)"
-        case .cab: "Cabinet"
-        case .dmg: "Disk image (DMG)"
+        case .compress: String(localized: "Unix compress (.Z)")
+        case .cab: String(localized: "Cabinet", comment: "Archive format (Microsoft .cab)")
+        case .dmg: String(localized: "Disk image (DMG)")
         case .lzh: "LZH"
         case .arj: "ARJ"
         case .chm: "CHM"
         case .rpm: "RPM"
-        case .deb: "Debian package"
-        case .msi: "Windows Installer"
+        case .deb: String(localized: "Debian package")
+        case .msi: String(localized: "Windows Installer")
         case .squashfs: "SquashFS"
         case .vhd: "VHD"
         case .vmdk: "VMDK"

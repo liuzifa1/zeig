@@ -1,22 +1,25 @@
 import Foundation
 
-/// The top bar's optional buttons: the console (developer mode) and Now Playing (the audio
-/// player has something loaded). `RootView` decides, not each screen, so a button comes in with
-/// an animation once, when it can be seen: a button switched on behind a sheet (developer mode
-/// in Settings, a song started under the player) waits until that sheet has closed.
+/// The top bar's optional buttons: the progress ring (something is being compressed or
+/// extracted, or just finished), Now Playing (the audio player has something loaded) and the
+/// console (developer mode). `RootView` decides, not each screen, so a button comes in and goes
+/// out with the same animation, once, where it can be seen: while a sheet covers the bar
+/// (developer mode switched in Settings, the player closed from its own sheet, a job started
+/// from the create sheet) nothing changes until that sheet has gone.
 public struct TopBarButtons: Equatable, Sendable {
     public var console: Bool
     public var nowPlaying: Bool
+    public var operations: Bool
 
-    public init(console: Bool = false, nowPlaying: Bool = false) {
+    public init(console: Bool = false, nowPlaying: Bool = false, operations: Bool = false) {
         self.console = console
         self.nowPlaying = nowPlaying
+        self.operations = operations
     }
 
-    /// `wanted`, except that while a sheet covers the bar no button is added (removing one is
-    /// fine: it's going away anyway).
+    /// `wanted`, unless a sheet covers the bar: then the buttons stay as they are, and the
+    /// change happens (animated) once the sheet has gone.
     public func next(wanted: TopBarButtons, isCovered: Bool) -> TopBarButtons {
-        guard isCovered else { return wanted }
-        return TopBarButtons(console: wanted.console && console, nowPlaying: wanted.nowPlaying && nowPlaying)
+        isCovered ? self : wanted
     }
 }

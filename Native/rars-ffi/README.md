@@ -35,7 +35,7 @@ overwritten on every build.
 
 | File | What it is |
 |---|---|
-| `Cargo.toml` | The crate. `rars` is pinned exactly (`=0.12.3`); `crate-type` builds a static library (for the app) and a dynamic one (for the binding generator). The release profile turns off stripping — see "Gotchas". |
+| `Cargo.toml` | The crate. `rars` is pinned exactly (`=0.13.3`); `crate-type` builds a static library (for the app) and a dynamic one (for the binding generator). The release profile turns off stripping — see "Gotchas". |
 | `src/lib.rs` | Everything Swift sees, with a table at the top mapping each Rust item to its Swift name. |
 | `src/bin/uniffi-bindgen.rs` | UniFFI's binding generator, built from this crate so its version always matches the library. |
 | `uniffi.toml` | Names of the generated Swift module (`ZeigRars`) and C module (`ZeigRarsFFI`). |
@@ -113,13 +113,12 @@ call site that has to change.
   bump the version, run `cargo check`, fix what broke, run the Rust and Swift tests, and the RAR
   fixture tests (`Native/scripts/make-rar-fixtures.sh`).
 
-## Known rars limitations (as of 0.12.3)
+## Known rars limitations (as of 0.13.3)
 
 Found by Zeig's tests; Zeig works around or flags each one.
 
 | Limitation | What Zeig does |
 |---|---|
-| `Builder::add_path` adds the files under a folder but not the folders, so empty folders vanish. | `add_directories` adds every folder explicitly first. |
 | RAR 2.9 output stores non-ASCII names as raw UTF-8 without RAR's Unicode name field, so other readers show them garbled. | `ArchiveService.verifyWithSevenZip` compares names and reports the check as failed; the user is told. |
 | Extraction is all-or-nothing. | `RarsBackend.extract(entries:)` extracts to a scratch folder and moves the chosen files. |
 | Volume splitting is RAR 5/7 only. | The option is ignored for RAR 2.9 (`RarsBackend.options`). |

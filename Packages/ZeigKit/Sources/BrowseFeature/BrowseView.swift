@@ -58,15 +58,12 @@ struct BrowseHome: View {
         #if os(iOS)
         .listStyle(.insetGrouped)
         #endif
-        .libraryTopBar(title: "Browse", isSelecting: isEditing) {
-            Button("Edit", systemImage: "pencil") { isEditing = true }
-        }
-        .toolbar {
-            if isEditing {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { isEditing = false }
-                }
-            }
+        .libraryTopBar(
+            title: String(localized: "Browse"),
+            // Only ✓ while editing; it takes the ⋯'s place, animated like selecting.
+            selecting: isEditing ? TopBarSelection(toggleAll: nil) { setEditing(false) } : nil
+        ) {
+            Button("Edit", systemImage: "pencil") { setEditing(true) }
         }
         .task(id: library.changeCount) { kinds = FileKind.groups(in: library.allItems()) }
     }
@@ -77,7 +74,7 @@ struct BrowseHome: View {
                 Section(isExpanded: $locationsOpen) {
                     NavigationLink(value: LibraryRoute.folder(library.root)) { LocationLabel() }
                 } header: {
-                    CollapsibleHeader(title: "Locations", isExpanded: $locationsOpen)
+                    CollapsibleHeader(title: String(localized: "Locations"), isExpanded: $locationsOpen)
                 }
             }
             let visibleKinds = kinds.filter { shows($0.kind.id) }
@@ -89,7 +86,7 @@ struct BrowseHome: View {
                         }
                     }
                 } header: {
-                    CollapsibleHeader(title: "Kinds", isExpanded: $kindsOpen)
+                    CollapsibleHeader(title: String(localized: "Kinds"), isExpanded: $kindsOpen)
                 }
             }
             let visibleTags = tagStore.tags.filter { shows(SidebarRow.tag($0.name)) }
@@ -100,13 +97,19 @@ struct BrowseHome: View {
                             .modifier(TagRowMenu(tag: tag))
                     }
                 } header: {
-                    CollapsibleHeader(title: "Tags", isExpanded: $tagsOpen)
+                    CollapsibleHeader(title: String(localized: "Tags"), isExpanded: $tagsOpen)
                 }
             }
         }
     }
 
     private func shows(_ row: String) -> Bool { !settings.hiddenSidebarRows.contains(row) }
+
+    /// Editing on or off, animated like selecting a file list (the bar's ✓ and the list swap
+    /// together).
+    private func setEditing(_ on: Bool) {
+        withAnimation(.topBar) { isEditing = on }
+    }
 }
 
 /// A section title that folds its section, with the chevron at the trailing side (Files' Browse).
@@ -366,11 +369,16 @@ public struct LibrarySidebar: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 if isEditing {
-                    Button("Done") { isEditing = false }
+                    Button("Done", systemImage: "checkmark") {
+                        withAnimation(.topBar) { isEditing = false }
+                    }
+                    .accessibilityLabel("Done")
                 } else {
                     Menu {
                         Section {
-                            Button("Edit Sidebar", systemImage: "pencil") { isEditing = true }
+                            Button("Edit Sidebar", systemImage: "pencil") {
+                                withAnimation(.topBar) { isEditing = true }
+                            }
                         }
                         AppMenuItems()
                     } label: {

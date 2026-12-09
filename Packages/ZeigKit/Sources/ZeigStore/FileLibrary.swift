@@ -237,7 +237,9 @@ public final class FileLibrary {
         var copies: [URL] = []
         for url in urls where isInside(url) {
             let (stem, ext) = FileNaming.split(url.lastPathComponent)
-            let name = stem + " copy" + (ext.isEmpty ? "" : "." + ext)
+            // "name copy", as Files says it in the user's language.
+            let copy = String(localized: "\(stem) copy", comment: "Name of a duplicated file: photo copy")
+            let name = copy + (ext.isEmpty ? "" : "." + ext)
             let target = FileNaming.unique(url.deletingLastPathComponent().appendingPathComponent(name))
             try fileManager.copyItem(at: url, to: target)
             copies.append(target)

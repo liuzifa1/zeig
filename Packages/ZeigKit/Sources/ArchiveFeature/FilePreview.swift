@@ -23,6 +23,7 @@ private struct FilePreviewSheet: ViewModifier {
             set: { url = $0?.url }
         )) { file in
             FilePreviewView(url: file.url)
+                .coversTopBar()
         }
         #else
         content.quickLookPreview($url)
