@@ -38,6 +38,7 @@ INSPECT BEFORE YOU EXTRACT
 • Tap any file inside an archive to preview it right away.
 • Extract a single file or folder, or tap Extract All to unpack into a folder next to the archive.
 • Run Test Archive to verify integrity, or open Info to see compression savings, method, and engine details.
+• Compressing and extracting keep going while you use the app, with progress in the Dynamic Island and on the Lock Screen.
 
 PLAY YOUR MUSIC
 • Tap a song to play it, then the rest of the folder in order.
@@ -49,6 +50,7 @@ BUILT FOR iPhone & iPad
 • Recent grouped by day, instant Search, and Open in Zeig! from Files and other apps.
 • Sidebar layout on iPad and on the open iPhone Duo; Liquid Glass on iOS 26 and later.
 • Sample files to try it out on first launch.
+• In English, Simplified Chinese, Japanese, and Korean.
 
 PRIVATE BY DESIGN
 • Works 100% offline: your files never leave your device.

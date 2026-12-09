@@ -1,6 +1,6 @@
-Zeig! 0.4.0 is an offline, on-device archive manager with a built-in music player. No account, sign-in, purchases, ads, analytics or network access. It requests no Location, Contacts, Camera, Microphone, Photos, Local Network or tracking permissions.
+Zeig! 0.4.1 is an offline, on-device archive manager with a built-in music player. No account, sign-in, purchases, ads, analytics or network access. It requests no Location, Contacts, Camera, Microphone, Photos, Local Network or tracking permissions.
 
-GUIDELINE 2.5.4 (BACKGROUND AUDIO) – CHANGED IN 0.4.0
+GUIDELINE 2.5.4 (BACKGROUND AUDIO) – CHANGED SINCE 0.3.1
 Zeig! now plays audio files: tap a song and it plays the rest of the folder's audio in order, keeps playing when the app is in the background or the screen is locked, and shows Lock Screen / Control Center controls. This is what UIBackgroundModes: audio is for.
 To check it: open the Samples folder (added on first launch), tap "Clair de Lune…", then lock the device or go to the Home Screen. The music keeps playing and the next piece starts after it. The player opens as a sheet; minimize it and bring it back with the Now Playing button in the top bar.
 
@@ -8,7 +8,7 @@ HOW TO REVIEW (no credentials needed; sample files are included)
 1. Browse: the Samples folder has two piano pieces, a picture, a poem and Password_zeig.zip (password: zeig). Tap a file to preview it; tap the ZIP to open it with the password.
 2. Long-press one or more files > Compress (or ⋯ > Select, pick items, tap Compress). Choose a format (ZIP, 7z, RAR, tar…), level and optional password, then Create.
 3. Tap the archive to browse inside it. Tap a file to preview it. Long-press an item to extract just that item, or tap Extract All.
-4. Inside an archive, the ⋯ menu has Test Archive, Share and Info.
+4. Inside an archive, the ⋯ menu has Test Archive, Share and Info. Compressing and extracting run as background jobs: a progress ring in the top bar, and a Live Activity (Dynamic Island / Lock Screen) with a stop button.
 5. Recent shows day-grouped history; Search finds files and archives by name.
 6. Files work like the Files app: rename in place, tags, sort and list/icon views from the ⋯ menu. Add your own files with ⋯ > Import from Files… or in Files under On My iPhone > Zeig!.
 7. Optional: open any .zip/.7z/.rar/.tar.gz from Files with "Open in Zeig!".
@@ -16,6 +16,7 @@ HOW TO REVIEW (no credentials needed; sample files are included)
 
 INFO.PLIST CAPABILITIES
 - UIBackgroundModes: audio – the music player above.
+- NSSupportsLiveActivities: the progress of compress/extract jobs (widget extension ZeigWidgets, Live Activity only).
 - UIFileSharingEnabled / LSSupportsOpeningDocumentsInPlace: shows the app's own Documents folder in Files. Files opened from other apps are copied into it.
 - ITSAppUsesNonExemptEncryption = false: archive passwords (ZIP AES-256/ZipCrypto, 7z AES-256, RAR) encrypt local files only; nothing is transmitted.
 
@@ -23,7 +24,10 @@ TESTED ON
 iPhone 15 Pro and iPad Pro (2021); Simulator: iPhone 17 Pro Max, iPad Pro 13-inch (M5), iPhone Duo.
 
 TECHNOLOGY
-Everything runs locally. Open-source engines built from source: 7-Zip 26.05 (LGPL 2.1+, BSD 3-Clause parts; its unRAR code only reads RAR, never creates it), libarchive 3.8.10 (BSD 2-Clause) with XZ Utils, Zstandard and LZ4, and rars 0.12.3 (Apache 2.0, via UniFFI), which writes RAR archives; every RAR it writes is checked with 7-Zip. Licenses are listed in-app. Apple APIs: SwiftUI, QuickLook, QuickLookThumbnailing, UniformTypeIdentifiers, fileImporter/fileMover, AVFoundation, MediaPlayer (Now Playing), AVKit.
+Everything runs locally. Open-source engines built from source: 7-Zip 26.05 (LGPL 2.1+, BSD 3-Clause parts; its unRAR code only reads RAR, never creates it), libarchive 3.8.10 (BSD 2-Clause) with XZ Utils, Zstandard and LZ4, and rars 0.13.3 (Apache 2.0, via UniFFI), which writes RAR archives; every RAR it writes is checked with 7-Zip. Licenses are listed in-app. Apple APIs: SwiftUI, QuickLook, QuickLookThumbnailing, UniformTypeIdentifiers, fileImporter/fileMover, AVFoundation, MediaPlayer (Now Playing), AVKit, ActivityKit, WidgetKit, App Intents.
+
+LANGUAGES
+English, Simplified Chinese, Japanese and Korean (the app follows the device language).
 
 Sample music: Debussy "Clair de Lune" (public domain) and Bach-Marcello Adagio BWV 974 played by Constantin Stephan (CC BY-SA 4.0), both via Wikimedia Commons; credits are in the Samples folder's Read Me.
 
