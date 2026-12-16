@@ -3,7 +3,7 @@ import ZeigCore
 
 /// The one entry point the features use: picks the backend with `BackendRouter`, falls
 /// back to the other one when a file won't open, runs the blocking work off the main
-/// actor, and checks what the experimental backend writes.
+/// actor, and has 7-Zip check every RAR that rars writes.
 public struct ArchiveService: Sendable {
     public var router: BackendRouter
 
@@ -110,7 +110,7 @@ public struct ArchiveService: Sendable {
         public var verification: Verification
     }
 
-    /// The independent check of an archive the experimental backend wrote.
+    /// The independent check of an archive rars wrote.
     public enum Verification: Sendable, Equatable {
         /// Archives from 7-Zip and libarchive aren't re-read.
         case notNeeded

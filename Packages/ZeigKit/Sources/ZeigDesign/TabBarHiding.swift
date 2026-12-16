@@ -7,17 +7,45 @@ public extension View {
     /// Hides the tab bar while `hidden` is true, so a bottom toolbar can take its place (the
     /// selection toolbar, like Files). The tab bar comes back when the screen goes away.
     ///
-    /// Through UIKit (`setTabBarHidden`), not SwiftUI's `.toolbar(.hidden, for: .tabBar)`: on
-    /// the Search tab (iOS 26+) the SwiftUI modifier makes the system end the search and move
-    /// its field into the navigation bar for good (found in HNReader). No-op on macOS.
+    /// Normally through SwiftUI (`toolbarVisibility(_:for: .tabBar)`). Hiding it through UIKit
+    /// (`setTabBarHidden`) races SwiftUI on iOS 27: when the selection toolbar appears at the
+    /// same moment, SwiftUI sometimes shows the bar again over it while UIKit still reports it
+    /// hidden. On the Search tab (`hidesTabBarThroughUIKit`) the SwiftUI modifier makes the
+    /// system end the search and move its field into the navigation bar for good (found in
+    /// HNReader), so there it stays UIKit. No-op on macOS.
     func hidesTabBar(_ hidden: Bool) -> some View {
         #if os(iOS)
-        background { TabBarHider(hidden: hidden) }
+        modifier(TabBarHiding(hidden: hidden))
         #else
         self
         #endif
     }
+
+    /// Marks a tab's stack (the Search tab's) whose screens must hide the tab bar through UIKit;
+    /// see `hidesTabBar(_:)`.
+    func hidesTabBarThroughUIKit() -> some View {
+        environment(\.hidesTabBarThroughUIKit, true)
+    }
 }
+
+extension EnvironmentValues {
+    @Entry var hidesTabBarThroughUIKit = false
+}
+
+#if os(iOS)
+private struct TabBarHiding: ViewModifier {
+    let hidden: Bool
+    @Environment(\.hidesTabBarThroughUIKit) private var throughUIKit
+
+    func body(content: Content) -> some View {
+        // Both always present, one of them inert: switching between two branches would
+        // rebuild the screen.
+        content
+            .toolbarVisibility(hidden && !throughUIKit ? .hidden : .automatic, for: .tabBar)
+            .background { TabBarHider(hidden: hidden && throughUIKit) }
+    }
+}
+#endif
 
 #if os(iOS)
 /// Finds the enclosing `UITabBarController` (public API) and shows or hides its bar.

@@ -1,15 +1,25 @@
 import SwiftUI
+import ZeigBackends
 import ZeigCore
 import ZeigDesign
 import ZeigStore
 
 /// Settings → Developer (tap the App version seven times): the console (full sheet, and the
-/// picture-in-picture window), the log's export, capturing native output, the Font Lab, and
-/// turning developer mode off again.
+/// picture-in-picture window), the log's export, capturing native output, the Font Lab, the
+/// welcome guide (to see it again), test archives (big enough to watch the progress ring and
+/// the Live Activity), and turning developer mode off again. (Open RAR with rars,
+/// also for developers only, sits under Creating Archives with the other RAR choice.)
+///
+/// What it presents (the console, the guide, the log exporter) is shown by `SettingsView`, from
+/// these bindings. A modifier on a `Form` section applies to every row in it, so a `.sheet` here
+/// presented once per row: one tap tried four sheets at once, UIKit refused the extras, and
+/// Settings closed with the guide.
 struct DeveloperSection: View {
     @Environment(AppSettings.self) private var settings
-    @State private var showsConsole = false
-    @State private var isExporting = false
+    @Environment(FileLibrary.self) private var library
+    @Binding var showsConsole: Bool
+    @Binding var isExporting: Bool
+    @Binding var showsWelcome: Bool
 
     var body: some View {
         @Bindable var settings = settings
@@ -32,10 +42,22 @@ struct DeveloperSection: View {
             #endif
             Toggle("Capture native output", isOn: $settings.capturesNativeOutput)
             NavigationLink("Font Lab") { FontLabView() }
+            Button("Show Welcome Guide") { showsWelcome = true }
+            Button("Add Sample Files") {
+                guard let samples = FileLibrary.bundledSamples else { return }
+                do { try library.addSamples(from: samples) } catch { ZeigLog.error("library", "couldn't add the sample files: \(error)") }
+            }
         } header: {
             Text("Developer")
+        }
+        Section {
+            Menu("Make Test Archive") {
+                ForEach(TestData.sizes, id: \.self) { size in
+                    Button(TestData.label(size: size)) { makeTestArchive(size: size) }
+                }
+            }
         } footer: {
-            Text("The console logs what the engines do: routing, timings, errors. Picture in picture shows its latest lines in a floating window that stays over other apps too. Capture native output adds anything the C, C++ and Rust code prints.")
+            Text("A 7z of made-up data in the Zeig! folder, to watch compressing and extracting with: the progress ring, the progress sheet and the Live Activity (go to the Home Screen while it runs).")
         }
         Section {
             Button("Export Log…") { isExporting = true }
@@ -49,8 +71,51 @@ struct DeveloperSection: View {
                 settings.developerMode = false
             }
         }
-        .sheet(isPresented: $showsConsole) { ConsoleView() }
-        .logExporter(isPresented: $isExporting)
+    }
+
+    /// Makes made-up data (`TestData`) in a temporary folder and compresses it into the Zeig!
+    /// folder as a background job, so both steps show in the progress ring and the Live
+    /// Activity; the archive is then there to extract.
+    private func makeTestArchive(size: UInt64) {
+        let name = TestData.name(size: size)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("TestData-\(UUID().uuidString)", isDirectory: true)
+        let source = folder.appendingPathComponent(name + ".txt")
+        let destination = FileNaming.unique(library.root.appendingPathComponent(name + ".7z"))
+        let request = PackRequest(destination: destination, sources: [source], format: .sevenZip, level: .fast)
+        let service = ArchiveService(settings: settings.routing)
+        let operation = OperationModel()
+        let library = library
+        ZeigLog.info("developer", "making a \(TestData.label(size: size)) test archive")
+        Task {
+            defer { try? FileManager.default.removeItem(at: folder) }
+            do throws(ArchiveError) {
+                _ = try await operation.runJob(.compressing, name: destination.lastPathComponent, result: { $0.files.first }) { (progress) throws(ArchiveError) in
+                    try await Self.writeTestData(size: size, to: source, progress: progress)
+                    return try await service.create(request, progress: progress)
+                }
+                library.noteChange()
+            } catch .cancelled {
+                library.noteChange()
+            } catch {
+                OperationCenter.shared.post(String(localized: "Can't make the test archive"), error.detail.map { error.message + "\n\n" + $0 } ?? error.message)
+            }
+        }
+    }
+
+    /// Off the main actor: writing a gigabyte takes a few seconds.
+    private nonisolated static func writeTestData(size: UInt64, to url: URL, progress: ArchiveProgress) async throws(ArchiveError) {
+        let failure = await Task.detached { () -> ArchiveError? in
+            do {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try TestData.write(size: size, to: url) { progress.report($0, $1) }
+                return nil
+            } catch is CancellationError {
+                return .cancelled
+            } catch {
+                return .io(detail: error.localizedDescription)
+            }
+        }.value
+        if let failure { throw failure }
     }
 }
 

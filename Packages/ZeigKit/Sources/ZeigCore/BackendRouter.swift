@@ -37,11 +37,12 @@ public struct BackendCapabilities: Sendable {
     public static let rars = BackendCapabilities(reads: [.rar], writes: [.rar])
 }
 
-/// The user's choices that change routing (Settings → Experimental).
+/// The choices that change routing. The app creates RAR always and opens it with rars only
+/// with the Developer switch (`AppSettings.routing`); the default here, both off, is for tests.
 public struct RoutingSettings: Sendable, Equatable {
-    /// "Test RAR backend": rars creates RAR archives. Off means RAR can't be created.
+    /// rars creates RAR archives. Off means RAR can't be created.
     public var rarsEnabled: Bool
-    /// "Use test RAR backend for opening RAR too". Only applies when `rarsEnabled`.
+    /// rars opens RAR too (Settings › Developer). Only applies when `rarsEnabled`.
     public var rarsOpensRar: Bool
 
     public init(rarsEnabled: Bool = false, rarsOpensRar: Bool = false) {
@@ -52,8 +53,8 @@ public struct RoutingSettings: Sendable, Equatable {
 
 /// Picks the backend for a format. The rule, in order:
 ///
-/// 1. RAR: rars when the experimental backend is on (opening only if its second switch is on
-///    too), otherwise 7-Zip opens it and nothing creates it.
+/// 1. RAR: rars creates it when `rarsEnabled` (always, in the app); 7-Zip opens it unless
+///    `rarsOpensRar` too.
 /// 2. 7-Zip reads and writes the format → 7-Zip, for both.
 /// 3. 7-Zip lacks the format, or only reads it while libarchive reads *and* writes it →
 ///    libarchive, for both.

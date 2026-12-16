@@ -146,6 +146,21 @@ public extension View {
         modifier(PageHeaderPlacement(header: content(), hidesNavigationBar: false))
     }
 
+    /// For each row of a `List` under `pinnedTopBar`: pass `true` beside a sidebar (a split
+    /// view's detail column). There, on 26+, the bar takes away most of the list's leading
+    /// margin, by an amount that differs per device (all of it on the iPhone Duo, 12 of its 20
+    /// points on iPad), and the rows would start at the sidebar's edge. This sets the margin
+    /// outright; padding the list would add to what's left. It has to go on the rows: on the
+    /// `List` it does nothing. (A `safeAreaInset` keeps the margin but loses the soft edge.)
+    @ViewBuilder
+    func pinnedListRowMargin(besideSidebar: Bool) -> some View {
+        if #available(iOS 26, macOS 26, *) {
+            listRowInsets(.leading, besideSidebar ? 20 : nil)
+        } else {
+            self
+        }
+    }
+
     /// The soft (progressive) scroll-edge blur at the top on 26+, instead of iOS 27's hard
     /// default with its dividing line. For scroll views under the system navigation bar.
     @ViewBuilder

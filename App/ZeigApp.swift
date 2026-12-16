@@ -8,6 +8,7 @@ struct ZeigApp: App {
     @State private var settings = AppSettings()
     @State private var library = FileLibrary.documents()
     @State private var recent = RecentStore()
+    @State private var tags = TagStore()
 
     var body: some Scene {
         WindowGroup {
@@ -18,6 +19,8 @@ struct ZeigApp: App {
                 .environment(settings)
                 .environment(library)
                 .environment(recent)
+                .environment(tags)
+                .environment(AudioPlayer.shared)
         }
     }
 }

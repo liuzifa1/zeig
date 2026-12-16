@@ -6,12 +6,14 @@ public struct RecentEntry: Codable, Hashable, Identifiable, Sendable {
     public enum Action: String, Codable, Sendable {
         case opened, created, extracted, imported
 
-        public var label: String {
+        /// "Opened 2 hours ago": the action with `when` (a relative date), as one sentence so
+        /// each language can order it its own way.
+        public func detail(_ when: String) -> String {
             switch self {
-            case .opened: "Opened"
-            case .created: "Created"
-            case .extracted: "Extracted"
-            case .imported: "Imported"
+            case .opened: String(localized: "Opened \(when)", comment: "Recent list: Opened 2 hours ago")
+            case .created: String(localized: "Created \(when)", comment: "Recent list: Created 2 hours ago")
+            case .extracted: String(localized: "Extracted \(when)", comment: "Recent list: Extracted 2 hours ago")
+            case .imported: String(localized: "Imported \(when)", comment: "Recent list: Imported 2 hours ago")
             }
         }
     }
@@ -108,9 +110,9 @@ public enum RecentDay {
         let startOfToday = calendar.startOfDay(for: now)
         let startOfYesterday = calendar.date(byAdding: .day, value: -1, to: startOfToday)!
         let startOfWeek = calendar.date(byAdding: .day, value: -7, to: startOfToday)!
-        if date >= startOfToday { return "Today" }
-        if date >= startOfYesterday { return "Yesterday" }
-        if date >= startOfWeek { return "This Week" }
-        return "Earlier"
+        if date >= startOfToday { return String(localized: "Today") }
+        if date >= startOfYesterday { return String(localized: "Yesterday") }
+        if date >= startOfWeek { return String(localized: "This Week") }
+        return String(localized: "Earlier")
     }
 }

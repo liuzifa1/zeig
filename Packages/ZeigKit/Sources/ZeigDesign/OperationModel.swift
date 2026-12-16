@@ -4,64 +4,105 @@ import Synchronization
 import SwiftUI
 import ZeigCore
 
-/// Progress and cancellation for one long operation (extracting, creating, testing), shown
-/// by `OperationOverlay`.
+/// Progress and cancellation for a screen's long operations, two kinds:
 ///
-/// Backends report progress on their own thread, often thousands of times a second. The
-/// reporter keeps the latest numbers in a lock and the overlay reads them a few times a
-/// second, so the main actor isn't flooded.
+/// - `run`: a short one the screen waits for (opening, testing), shown by `OperationOverlay`
+///   over the screen.
+/// - `runJob`: compressing or extracting, which goes on while you do other things. It's an
+///   `OperationJob` in `OperationCenter` (the top bar's progress ring, the progress sheet, the
+///   Live Activity), with no overlay; the screen can still show it (Extract All's ring).
+///
+/// Several can run at once (two extractions started from one folder). Backends report
+/// progress on their own thread, often thousands of times a second: the reporter keeps the
+/// latest numbers in a lock (`OperationCounters`) and the views read them a few times a second,
+/// so the main actor isn't flooded.
 @MainActor
 @Observable
 public final class OperationModel {
-    public private(set) var title: String?
-    public var isRunning: Bool { title != nil }
+    private struct Run {
+        let id = UUID()
+        let title: String
+        let isJob: Bool
+        let counters: OperationCounters
+    }
 
-    private let counters = Counters()
+    private var runs: [Run] = []
+
+    /// The overlay's title: the newest run that isn't a background job.
+    public var title: String? { runs.last { !$0.isJob }?.title }
+    public var isRunning: Bool { !runs.isEmpty }
 
     public init() {}
 
     /// Runs `work` with a progress reporter, showing the overlay until it finishes.
     public func run<T, E: Error>(_ title: String, _ work: (ArchiveProgress) async throws(E) -> T) async throws(E) -> T {
-        counters.reset()
-        self.title = title
-        defer { self.title = nil }
-        let counters = counters
-        let progress = ArchiveProgress { completed, total in
-            counters.update(completed, total)
-            return !counters.isCancelled
-        }
-        return try await work(progress)
+        let run = Run(title: title, isJob: false, counters: OperationCounters())
+        runs.append(run)
+        defer { runs.removeAll { $0.id == run.id } }
+        return try await work(run.counters.progress)
     }
 
-    public func cancel() { counters.cancel() }
-
-    /// 0…1, or `nil` while the total is unknown.
-    public var fraction: Double? { counters.fraction }
-
-    public var isCancelling: Bool { counters.isCancelled }
-
-    /// Thread-safe numbers shared with the backend's thread.
-    private final class Counters: Sendable {
-        private struct State {
-            var completed: UInt64 = 0
-            var total: UInt64 = 0
-            var cancelled = false
+    /// Runs `work` as a background job in `OperationCenter`. `result` names what it made (the
+    /// archive, the extracted folder), for the sheet's Show button.
+    public func runJob<T>(
+        _ kind: OperationKind, name: String, result: (T) -> URL?,
+        _ work: (ArchiveProgress) async throws(ArchiveError) -> T
+    ) async throws(ArchiveError) -> T {
+        let run = Run(title: kind.doing(name), isJob: true, counters: OperationCounters())
+        runs.append(run)
+        defer { runs.removeAll { $0.id == run.id } }
+        let job = OperationCenter.shared.start(kind, name: name, counters: run.counters)
+        do {
+            let value = try await work(run.counters.progress)
+            OperationCenter.shared.end(job, .done, result: result(value))
+            return value
+        } catch {
+            if case .cancelled = error {
+                OperationCenter.shared.end(job, .cancelled)
+            } else {
+                OperationCenter.shared.end(job, .failed, message: error.message)
+            }
+            throw error
         }
+    }
 
-        private let state = Mutex(State())
+    /// Stops everything this model runs.
+    public func cancel() { runs.forEach { $0.counters.cancel() } }
 
-        func reset() { state.withLock { $0 = State() } }
-        func update(_ completed: UInt64, _ total: UInt64) {
+    /// The newest run's progress, 0…1, or `nil` while the total is unknown.
+    public var fraction: Double? { runs.last?.counters.fraction }
+
+    public var isCancelling: Bool { runs.last?.counters.isCancelled ?? false }
+}
+
+/// Thread-safe progress numbers, shared by the backend's thread and the views (and, for a
+/// job, `OperationJob`).
+final class OperationCounters: Sendable {
+    struct State {
+        var completed: UInt64 = 0
+        var total: UInt64 = 0
+        var cancelled = false
+    }
+
+    private let state = Mutex(State())
+
+    /// The reporter to hand the backend: it records the numbers and answers "go on?".
+    var progress: ArchiveProgress {
+        ArchiveProgress { [self] completed, total in
             state.withLock {
                 $0.completed = completed
                 $0.total = total
+                return !$0.cancelled
             }
         }
-        func cancel() { state.withLock { $0.cancelled = true } }
-        var isCancelled: Bool { state.withLock { $0.cancelled } }
-        var fraction: Double? {
-            state.withLock { $0.total > 0 ? min(1, Double($0.completed) / Double($0.total)) : nil }
-        }
+    }
+
+    var current: State { state.withLock { $0 } }
+    func cancel() { state.withLock { $0.cancelled = true } }
+    var isCancelled: Bool { current.cancelled }
+    var fraction: Double? {
+        let now = current
+        return now.total > 0 ? min(1, Double(now.completed) / Double(now.total)) : nil
     }
 }
 

@@ -34,9 +34,9 @@ struct BackendsView: View {
             Section {
                 backend(.sevenZip, version: SevenZipBackend().version, role: "Main backend. Opens almost every format, and creates ZIP, 7z, TAR, GZIP, BZIP2, XZ and WIM.")
                 backend(.libArchive, version: LibArchiveBackend().version, role: "Creates and opens the formats 7-Zip can't create: tar.gz and other compressed tars, Zstandard, LZ4, ISO, CPIO, XAR and more. Also tries files 7-Zip can't open.")
-                backend(.rars, version: RarsBackend().version, role: settings.rarsEnabled
-                        ? "Turned on. Creates RAR archives\(settings.rarsOpensRar ? " and opens them" : ""). Experimental."
-                        : "Off. Turn on in Settings → Experimental to create RAR archives.")
+                backend(.rars, version: RarsBackend().version, role: settings.routing.rarsOpensRar
+                        ? "Creates RAR archives, and opens them (Developer setting)."
+                        : "Creates RAR archives. Every one is checked with 7-Zip, which opens RAR.")
             }
             Section {
                 ForEach(ArchiveFormat.allCases) { format in
@@ -53,8 +53,6 @@ struct BackendsView: View {
                 }
             } header: {
                 Text("By format")
-            } footer: {
-                Text("7-Zip handles a format when it can both create and open it. libarchive takes the formats 7-Zip doesn't have, or can only open while libarchive can create them too. If a format can only be opened, 7-Zip opens it. Formats not listed are detected by 7-Zip from their contents.")
             }
             Section("libarchive build") {
                 Text(LibArchiveBackend().versionDetails)
@@ -67,11 +65,10 @@ struct BackendsView: View {
         .inlineNavigationTitle()
     }
 
-    private func backend(_ id: BackendID, version: String, role: String) -> some View {
+    private func backend(_ id: BackendID, version: String, role: LocalizedStringKey) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(id.displayName).font(.headline)
-                if id == .rars { ExperimentalBadge() }
                 Spacer()
                 Text(version).foregroundStyle(.secondary)
             }
@@ -100,9 +97,10 @@ struct AboutAppView: View {
                                 if logoTaps.tap() { AppIconChanger.toggleSplash() }
                             }
                             .accessibilityLabel("\(AppInfo.displayName) logo")
-                        Text(AppInfo.displayName)
-                            .font(.headline)
                     }
+                    Spacer()
+                    Text(AppInfo.displayName)
+                        .font(.headline)
                     Spacer()
                     Text("\(AppInfo.displayName) is an open source project that aims to provide a native archive experience on iOS, with 7-Zip and libarchive doing the work.")
                         .foregroundStyle(.secondary)
@@ -142,7 +140,7 @@ struct PrivacyPolicyView: View {
                 Text("Files you import are copied into \(AppInfo.displayName)'s own folder (On My iPhone › \(AppInfo.displayName) in the Files app). Deleting the app deletes that folder.")
             }
             Section("Stored on this device") {
-                Text("Your settings and the Recent list. Clear Recent from the + menu on the Recent tab.")
+                Text("Your settings and the Recent list. Clear Recent from the ⋯ menu on Recent.")
                 Text("Passwords you type are used for that one operation and never stored.")
             }
             Section("Contact") {
@@ -160,6 +158,7 @@ struct OpenSourceView: View {
     private struct Component: Identifiable {
         let name: String
         let version: String?
+        /// Translated; the names and licenses stay as their projects write them.
         let detail: String
         let license: String
         let url: URL
@@ -169,49 +168,49 @@ struct OpenSourceView: View {
     private let components = [
         Component(
             name: "7-Zip", version: SevenZipBackend().version,
-            detail: "Igor Pavlov. Archive handlers and codecs; Zeig!'s C bridge to it (Native/zeig7z) is adapted from 7-Zip's Client7z sample and shares its license. The RAR decompression code carries the unRAR restriction: it may not be used to re-create the RAR compression algorithm. Zeig! doesn't: RAR creation is done by rars, an independent implementation.",
+            detail: String(localized: "Igor Pavlov. Archive handlers and codecs; Zeig!'s C bridge to it (Native/zeig7z) is adapted from 7-Zip's Client7z sample and shares its license. The RAR decompression code carries the unRAR restriction: it may not be used to re-create the RAR compression algorithm. Zeig! doesn't: RAR creation is done by rars, an independent implementation."),
             license: "GNU LGPL 2.1 or later, BSD 3-Clause (parts), unRAR license restriction",
             url: URL(string: "https://www.7-zip.org")!
         ),
         Component(
             name: "libarchive", version: LibArchiveBackend().version,
-            detail: "Tim Kientzle and contributors. Multi-format archive library.",
+            detail: String(localized: "Tim Kientzle and contributors. Multi-format archive library."),
             license: "BSD 2-Clause",
             url: URL(string: "https://www.libarchive.org")!
         ),
         Component(
             name: "XZ Utils (liblzma)", version: "5.8.4",
-            detail: "Lasse Collin and contributors. XZ and LZMA compression for libarchive.",
+            detail: String(localized: "Lasse Collin and contributors. XZ and LZMA compression for libarchive."),
             license: "BSD Zero Clause (0BSD)",
             url: URL(string: "https://tukaani.org/xz/")!
         ),
         Component(
             name: "Zstandard", version: "1.5.7",
-            detail: "Meta Platforms, Inc. and contributors.",
+            detail: String(localized: "Meta Platforms, Inc. and contributors."),
             license: "BSD 3-Clause",
             url: URL(string: "https://github.com/facebook/zstd")!
         ),
         Component(
             name: "LZ4", version: "1.10.0",
-            detail: "Yann Collet and contributors.",
+            detail: String(localized: "Yann Collet and contributors."),
             license: "BSD 2-Clause",
             url: URL(string: "https://github.com/lz4/lz4")!
         ),
         Component(
             name: "rars", version: RarsBackend().version,
-            detail: "bitplane and contributors. Independent RAR implementation in Rust, used for the experimental RAR backend. Its Rust dependencies (aes, hmac, sha1, sha2, crc32fast, aho-corasick, rayon, getrandom, zeroize) are MIT / Apache 2.0.",
+            detail: String(localized: "bitplane and contributors. Independent RAR implementation in Rust, used to create RAR archives. Its Rust dependencies (aes, hmac, sha1, sha2, crc32fast, aho-corasick, rayon, getrandom, zeroize) are MIT / Apache 2.0."),
             license: "Apache 2.0",
             url: URL(string: "https://github.com/bitplane/rars")!
         ),
         Component(
             name: "UniFFI", version: "0.32.2",
-            detail: "Mozilla. Generates the Swift bindings for rars.",
+            detail: String(localized: "Mozilla. Generates the Swift bindings for rars."),
             license: "Mozilla Public License 2.0",
             url: URL(string: "https://github.com/mozilla/uniffi-rs")!
         ),
         Component(
             name: "Rust standard library", version: nil,
-            detail: "The Rust Project Developers. Linked into the rars backend.",
+            detail: String(localized: "The Rust Project Developers. Linked into the rars backend."),
             license: "MIT / Apache 2.0",
             url: URL(string: "https://www.rust-lang.org")!
         ),
@@ -248,10 +247,6 @@ struct OpenSourceView: View {
         .navigationTitle("Open Source")
         .inlineNavigationTitle()
     }
-}
-
-#Preview {
-    AboutAppView()
 }
 
 /// Counts taps that come close together: `tap()` is true on the `needed`th one. More

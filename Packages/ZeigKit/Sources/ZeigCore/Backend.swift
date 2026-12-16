@@ -6,7 +6,7 @@ public enum BackendID: String, Sendable, Codable, CaseIterable, Identifiable {
     case sevenZip
     /// libarchive: formats 7-Zip lacks, or can only read where libarchive also writes.
     case libArchive
-    /// rars: experimental, RAR only, opt-in (Settings → Experimental).
+    /// rars: creates RAR (no other engine can); opens RAR only with the Developer switch.
     case rars
 
     public var id: String { rawValue }
@@ -193,19 +193,19 @@ public enum ArchiveError: Error, Sendable, Equatable {
     case readOnlyFormat
     case other(detail: String)
 
-    /// Short sentence for alerts.
+    /// Short sentence for alerts, translated. `detail` stays the engine's own English words.
     public var message: String {
         switch self {
-        case .unsupportedFormat: "This file isn't an archive Zeig! can open."
-        case .passwordRequired: "This archive is protected with a password."
-        case .wrongPassword: "The password is wrong."
-        case .corrupt: "The archive is damaged."
-        case .unsupportedMethod: "The archive uses a compression method Zeig! doesn't support."
-        case .io: "A file couldn't be read or written."
-        case .cancelled: "Cancelled."
-        case .invalidOptions: "These settings don't work for this format."
-        case .readOnlyFormat: "Zeig! can open this format but not create it."
-        case .other: "Something went wrong."
+        case .unsupportedFormat: String(localized: "This file isn't an archive Zeig! can open.")
+        case .passwordRequired: String(localized: "This archive is protected with a password.")
+        case .wrongPassword: String(localized: "The password is wrong.")
+        case .corrupt: String(localized: "The archive is damaged.")
+        case .unsupportedMethod: String(localized: "The archive uses a compression method Zeig! doesn't support.")
+        case .io: String(localized: "A file couldn't be read or written.")
+        case .cancelled: String(localized: "Cancelled.")
+        case .invalidOptions: String(localized: "These settings don't work for this format.")
+        case .readOnlyFormat: String(localized: "Zeig! can open this format but not create it.")
+        case .other: String(localized: "Something went wrong.")
         }
     }
 
